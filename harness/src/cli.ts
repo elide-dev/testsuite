@@ -374,6 +374,47 @@ export async function main(o: CliOptions): Promise<number> {
   return green ? 0 : 1;
 }
 
+/**
+ * `summarize <run-dir>...`: add the reason maps to stored runs' summary.json, re-derived from their
+ * results.json.gz against the current expectations. Refuses a run whose re-derived counts differ, so
+ * a backfill never changes a published number.
+ */
+export async function summarize(dirs: string[], expectationsDir = resolve(REPO_ROOT, "expectations")): Promise<number> {
+  if (!dirs.length) {
+    console.error("usage: cli.ts summarize <reports/<semver>/<digest>/<workload>>...");
+    return 2;
+  }
+  let code = 0;
+  for (const dir of dirs) {
+    const run = await readResults(dir);
+    const tests = run.results
+      .filter((r) => !isTransientResult(r))
+      .filter((r): r is TestResult => r.kind === "test");
+    const c = compare(tests, loadExpectations(join(expectationsDir, `${run.meta.workload}.toml`)));
+    const path = join(dir, "summary.json");
+    const prior = JSON.parse(await Bun.file(path).text()) as { counts: Record<string, number> } & Record<string, unknown>;
+    const drift = Object.keys(c.counts).filter(
+      (k) => (prior.counts[k] ?? 0) !== c.counts[k as keyof typeof c.counts],
+    );
+    if (drift.length) {
+      console.error(`${dir}: counts differ under current expectations (${drift.join(", ")}); left unchanged`);
+      code = 1;
+      continue;
+    }
+    const { regressions, newPasses, ...head } = prior;
+    const summary = {
+      ...head,
+      excludedByReason: c.excludedByReason,
+      skippedByReason: c.skippedByReason,
+      regressions,
+      newPasses,
+    };
+    await Bun.write(path, JSON.stringify(summary, null, 2));
+    console.log(`${dir}: reasons added`);
+  }
+  return code;
+}
+
 if (import.meta.main) {
   const argv = Bun.argv.slice(2);
   const command = argv[0];
@@ -390,6 +431,9 @@ if (import.meta.main) {
       } else {
         code = await dbBuild();
       }
+      break;
+    case "summarize":
+      code = await summarize(argv.slice(1));
       break;
     case "diff": {
       const db = openDb(DB_PATH);

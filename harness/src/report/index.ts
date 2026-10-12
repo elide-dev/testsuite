@@ -8,6 +8,8 @@ export async function writeSummaryJson(dir: string, meta: RunMeta, c: Comparison
   const summary = {
     meta,
     counts: c.counts,
+    excludedByReason: c.excludedByReason,
+    skippedByReason: c.skippedByReason,
     regressions: c.regressions.map((r) => r.id),
     newPasses: c.newPasses.map((r) => r.id),
   };

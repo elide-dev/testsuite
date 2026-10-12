@@ -192,3 +192,22 @@ test("excluded tests leave every count and rate; excluded skips match only real 
   expect(overallPassRate(c.counts)).toBeCloseTo(2 / 4);
   expect(c.regressions.map((r) => r.id)).toEqual(["e.py"]);
 });
+
+test("skipped tests are tallied by [skip] reason or the suite's own message", () => {
+  const c = compare(
+    [
+      mk("intl402/a.js default", "pass"),
+      mk("intl402/b.js default", "fail"),
+      { ...mk("language/x.js default", "skip"), message: "needs fork\n  at line 2" },
+      { ...mk("language/y.js default", "skip"), message: "needs fork" },
+      mk("language/z.js default", "skip"),
+    ],
+    exp,
+  );
+  expect(c.counts.skip).toBe(5);
+  expect(c.skippedByReason).toEqual({
+    "Intl unsupported": 2,
+    "needs fork": 2,
+    "skipped by the suite (no message)": 1,
+  });
+});

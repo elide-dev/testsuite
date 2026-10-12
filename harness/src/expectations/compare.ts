@@ -10,6 +10,8 @@ export interface Comparison {
   counts: { pass: number; fail: number; skip: number; error: number; total: number; excluded: number };
   // Out-of-scope tests by `[exclude*]` reason (e.g. "unsupported: CORS preflight (...)").
   excludedByReason: Record<string, number>;
+  // Skipped tests by `[skip]` reason, or the suite's own skip message (first line).
+  skippedByReason: Record<string, number>;
 }
 
 // Normalize result ids to the path segment used by expectation globs.
@@ -38,11 +40,22 @@ function compile(exp: Expectations): CompiledEntry[] {
     .sort((a, b) => b.glob.length - a.glob.length);
 }
 
+function entryFor(entries: CompiledEntry[], keys: string[]): CompiledEntry | undefined {
+  return entries.find((e) => keys.some((key) => e.isMatch(key)));
+}
+
 function expectedForEntries(entries: CompiledEntry[], keys: string[]): ExpectedStatus {
-  for (const e of entries) {
-    if (keys.some((key) => e.isMatch(key))) return e.expected;
-  }
-  return "pass";
+  return entryFor(entries, keys)?.expected ?? "pass";
+}
+
+/** A suite-reported skip's reason: the first line of its message, bounded. */
+export function skipMessageOf(r: Pick<TestResult, "message">): string {
+  const line = String(r.message ?? "").split("\n").map((l) => l.trim()).find(Boolean);
+  return line ? line.slice(0, 200) : "skipped by the suite (no message)";
+}
+
+function tally(counts: Record<string, number>, key: string): void {
+  counts[key] = (counts[key] ?? 0) + 1;
 }
 
 export function expectedFor(exp: Expectations, filePathOrKeys: string | string[]): ExpectedStatus {
@@ -113,22 +126,26 @@ export function compare(results: TestResult[], exp: Expectations): Comparison {
     observed: [],
     counts: { pass: 0, fail: 0, skip: 0, error: 0, total: 0, excluded: 0 },
     excludedByReason: {},
+    skippedByReason: {},
   };
   for (const r of results) {
     const excludedFor = exclusionOf(r, exp, entries);
     if (excludedFor !== undefined) {
       c.counts.excluded++;
-      c.excludedByReason[excludedFor] = (c.excludedByReason[excludedFor] ?? 0) + 1;
+      tally(c.excludedByReason, excludedFor);
       continue;
     }
     c.counts.total++;
     if (r.status === "skip") {
       c.counts.skip++;
+      tally(c.skippedByReason, skipMessageOf(r));
       continue;
     }
-    const globExpected = expectedForEntries(entries, expectationKeysOf(r));
+    const entry = entryFor(entries, expectationKeysOf(r));
+    const globExpected = entry?.expected ?? "pass";
     if (globExpected === "skip" || globExpected === "exclude") {
       c.counts.skip++;
+      tally(c.skippedByReason, entry?.reason || entry?.glob || "skipped by expectations");
       continue;
     }
     c.observed.push(r);

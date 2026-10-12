@@ -24,6 +24,43 @@
     "total": 25163,
     "excluded": 3640
   },
+  "excludedByReason": {
+    "unsupported: browser-only — needs a DOM (document, iframe, navigation or media elements)": 2748,
+    "unsupported: browser-only — XMLHttpRequest / document encoding variants": 168,
+    "unsupported: CORS enforcement (browser security model; not enforced by server runtimes)": 39,
+    "unsupported: CORS preflight (browser security model; not enforced by server runtimes)": 151,
+    "unsupported: Cross-Origin-Resource-Policy enforcement (browser security model; not enforced by server runtimes)": 12,
+    "unsupported: browser-only — tests <a>/<area> element URL parsing": 522
+  },
+  "skippedByReason": {
+    "promise_test: Unhandled rejection with value: object \"ReferenceError: caches is not defined\"": 2,
+    "assert_equals: status should be 200 expected 200 but got 404": 1,
+    "assert_equals: status should be 210 expected 210 but got 404": 1,
+    "assert_equals: status should be 400 expected 400 but got 404": 1,
+    "assert_equals: statusText should be the empty string expected \"\" but got \"Not Found\"": 1,
+    "assert_equals: status should be 410 expected 410 but got 404": 1,
+    "assert_equals: status should be 500 expected 500 but got 404": 1,
+    "assert_equals: status should be 502 expected 502 but got 404": 1,
+    "promise_test: Unhandled rejection with value: object \"Error fetching /interfaces/referrer-policy.idl.\"": 1,
+    "promise_test: Unhandled rejection with value: object \"TypeError: Cannot read property 'appendChild' of undefined\"": 1,
+    "assert_equals: expected 200 but got 500": 1,
+    "assert_unreached: Should have rejected: undefined Reached unreachable code": 4,
+    "skipped by the suite (no message)": 29,
+    "promise_test: Unhandled rejection with value: object \"ReferenceError: with_iframe is not defined\"": 3,
+    "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch https://127.0.0.1/fetch/cross-origin-resource-policy/resources/hello.py?corp=same-origin: dev.elide.netty.v2.NativeTran": 1,
+    "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch https://127.0.0.1/fetch/cross-origin-resource-policy/resources/hello.py?corp=same-site: dev.elide.netty.v2.NativeTransp": 1,
+    "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch https://127.0.0.1/fetch/cross-origin-resource-policy/resources/redirect.py?redirectTo=https%3A%2F%2Flocalhost%2Ffetch%2": 1,
+    "promise_test: Unhandled rejection with value: object \"TypeError: Failed to fetch https://localhost/fetch/cross-origin-resource-policy/resources/hello.py?corp=same-origin: dev.elide.netty.v2.NativeTran": 1,
+    "Image is not defined": 1,
+    "no TLS: HTTP-only server cut, no WPT-CA trust": 2,
+    "promise_test: Unhandled rejection with value: object \"TypeError: Failed to parse URL: https://{{hosts[][www]}}:{{ports[https][0]}}/fetch/metadata/resources/echo-as-json.py (base http://localhost:53969": 2,
+    "promise_test: Unhandled rejection with value: object \"TypeError: Failed to parse URL: https://{{hosts[alt][www]}}:{{ports[https][0]}}/fetch/metadata/resources/echo-as-json.py (base http://localhost:53": 2,
+    "promise_test: Unhandled rejection with value: object \"TypeError: Failed to parse URL: https://{{host}}:{{ports[https][0]}}/fetch/metadata/resources/echo-as-json.py (base http://localhost:53969/fetch/m": 4,
+    "promise_test: Unhandled rejection with value: object \"TypeError: Failed to parse URL: https://{{host}}.:{{ports[https][0]}}/fetch/metadata/resources/echo-as-json.py (base http://localhost:53969/fetch/": 1,
+    "promise_test: Unhandled rejection with value: object \"TypeError: Failed to parse URL: https://{{hosts[][www]}}.:{{ports[https][0]}}/fetch/metadata/resources/echo-as-json.py (base http://localhost:5396": 1,
+    "promise_test: Unhandled rejection with value: object \"TypeError: Failed to parse URL: https://{{hosts[alt][www]}}.:{{ports[https][0]}}/fetch/metadata/resources/echo-as-json.py (base http://localhost:5": 1,
+    "promise_test: Unhandled rejection with value: object \"TypeError: Cannot read property 'getRegistrations' of undefined\"": 9
+  },
   "regressions": [],
   "newPasses": []
 }

@@ -24,6 +24,22 @@
     "total": 1458,
     "excluded": 105
   },
+  "excludedByReason": {
+    "unsupported: Node internals — needs --expose-internals": 105
+  },
+  "skippedByReason": {
+    "skipped by the suite (no message)": 72,
+    "AssertionError: Expected values to be strictly deep-equal: + actual - expected    Comparison { +   code: 'ERR_CRYPTO_INCOMPATIBLE_KEY' -   code: 'ERR_OSSL_EVP_DIFFERENT_KEY_TYPES'   }": 1,
+    "AssertionError: Expected values to be strictly deep-equal: + actual - expected    Comparison { +   code: 'ERR_INVALID_ARG_TYPE' -   code: 'ERR_CRYPTO_INCOMPATIBLE_KEY_OPTIONS'   }": 1,
+    "AssertionError: Missing expected exception.": 1,
+    "TypeError: Invalid JWK data": 1,
+    "AssertionError: Expected values to be strictly deep-equal: + actual - expected    Comparison { +   code: 'ERR_CRYPTO_INVALID_DIGEST' -   code: 'ERR_OSSL_EVP_INVALID_DIGEST'   }": 1,
+    "(node:2345) ExperimentalWarning: The ChaCha20-Poly1305 Web Crypto API algorithm is an experimental feature and might change at any time": 1,
+    "Uncaught (in promise) AssertionError: Expected values to be strictly deep-equal:": 2,
+    "Uncaught (in promise) AssertionError: Expected values to be strictly equal:": 1,
+    "(node:2549) ExperimentalWarning: The ChaCha20-Poly1305 Web Crypto API algorithm is an experimental feature and might change at any time": 1,
+    "Uncaught (in promise) NotSupportedError: Unrecognized algorithm name": 1
+  },
   "regressions": [],
   "newPasses": []
 }
