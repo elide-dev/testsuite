@@ -201,12 +201,13 @@ test("skipped tests are tallied by [skip] reason or the suite's own message", ()
       { ...mk("language/x.js default", "skip"), message: "needs fork\n  at line 2" },
       { ...mk("language/y.js default", "skip"), message: "needs fork" },
       mk("language/z.js default", "skip"),
+      { ...mk("intl402/c.js default", "skip"), message: "driver-level skip" },
     ],
     exp,
   );
-  expect(c.counts.skip).toBe(5);
+  expect(c.counts.skip).toBe(6);
   expect(c.skippedByReason).toEqual({
-    "Intl unsupported": 2,
+    "Intl unsupported": 3,
     "needs fork": 2,
     "skipped by the suite (no message)": 1,
   });

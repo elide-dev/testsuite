@@ -136,16 +136,18 @@ export function compare(results: TestResult[], exp: Expectations): Comparison {
       continue;
     }
     c.counts.total++;
-    if (r.status === "skip") {
-      c.counts.skip++;
-      tally(c.skippedByReason, skipMessageOf(r));
-      continue;
-    }
     const entry = entryFor(entries, expectationKeysOf(r));
     const globExpected = entry?.expected ?? "pass";
-    if (globExpected === "skip" || globExpected === "exclude") {
+    // A `[skip]` glob's reason wins over the message of a driver that applied it.
+    const skipReason = globExpected === "skip" || globExpected === "exclude" ? entry?.reason || entry?.glob : undefined;
+    if (r.status === "skip") {
       c.counts.skip++;
-      tally(c.skippedByReason, entry?.reason || entry?.glob || "skipped by expectations");
+      tally(c.skippedByReason, skipReason ?? skipMessageOf(r));
+      continue;
+    }
+    if (skipReason !== undefined) {
+      c.counts.skip++;
+      tally(c.skippedByReason, skipReason);
       continue;
     }
     c.observed.push(r);

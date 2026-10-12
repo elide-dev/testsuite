@@ -28,8 +28,8 @@
   "skippedByReason": {
     "Test ignored: 8055768 ToolBox does not close opened files": 1,
     "Test ignored: 8057687 emit correct byte code an attributes for type annotations": 2,
-    "Execution failed: `main' threw exception: java.lang.AssertionError: The compiler output should have one line only": 1,
-    "Execution failed: `main' threw exception: toolbox.Task$TaskError: Task javac failed: rc=2": 1,
+    "-J JVM flags cannot apply to a native binary; jtreg wrapper strips them by design": 1,
+    "custom --release PlatformProvider SPI requires runtime service discovery, unsupported in native image": 1,
     "Test ignored: 8057683 improve ordering of errors with type annotations": 1
   },
   "regressions": [],
