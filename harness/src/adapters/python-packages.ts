@@ -16,6 +16,7 @@ export interface PythonPackageSpec {
   importModule: string;
   smoke: string;
   native: boolean;
+  nativeDist?: string;
 }
 
 export interface PythonPackagesSettings {
@@ -56,10 +57,12 @@ export function loadPythonPackagesManifest(path: string): PythonPackageSpec[] {
     const importModule = String(entry.import ?? name.replace(/-/g, "_")).trim();
     const smoke = String(entry.smoke ?? `import ${importModule}`).trim();
     const native = Boolean(entry.native ?? false);
+    const rawNativeDist = entry.native_dist ?? entry.nativeDist;
+    const nativeDist = typeof rawNativeDist === "string" && rawNativeDist.trim() ? rawNativeDist.trim() : undefined;
     const id = packageTestId({ group, name });
     if (seen.has(id)) throw new Error(`duplicate python-packages manifest entry: ${id}`);
     seen.add(id);
-    specs.push({ name, requirement, group, importModule, smoke, native });
+    specs.push({ name, requirement, group, importModule, smoke, native, ...(nativeDist ? { nativeDist } : {}) });
   }
   return specs;
 }
@@ -85,7 +88,7 @@ export function selectPythonPackages(
     if (filterMatcher && !filterMatcher(id) && !filterMatcher(spec.name)) {
       continue;
     }
-    if (skipMatchers.some((m) => m(id) || m(spec.name) || m(spec.group))) {
+    if (skipMatchers.some((m) => m(id))) {
       skipped.push(spec);
       continue;
     }
@@ -140,7 +143,7 @@ export function summarizeFailure(stage: "install" | "import" | "verify", exitCod
     /building Python packages from source needs/,
   ];
   for (const re of priority) {
-    const hit = lines.find((l) => re.test(l));
+    const hit = lines.findLast((l) => re.test(l));
     if (hit) return `[${stage}] ${hit.slice(0, 260)}`;
   }
   const tail = lines.slice(-3).join(" | ");
@@ -200,6 +203,9 @@ function buildIsolatedEnv(homeDir: string, cacheDir: string, nativeBuilds: boole
   return env;
 }
 
+const BUILT_LINE_RE = /^\s+Built ([^\s=@]+)/;
+const MAX_TAIL_LINES = 400;
+
 export async function runPackageCheck(
   elidePath: string,
   spec: PythonPackageSpec,
@@ -209,9 +215,10 @@ export async function runPackageCheck(
 ): Promise<TestResult> {
   const id = packageTestId(spec);
   const slug = normalizePackageName(spec.name);
-  const projectDir = join(workRoot, "projects", slug);
-  const homeDir = join(workRoot, "homes", slug);
-  const cacheDir = settings.isolateCache ? join(workRoot, "caches", slug) : sharedCacheDir;
+  const dirSlug = `${spec.group.replace(/[^a-zA-Z0-9._-]+/g, "-")}--${slug}`;
+  const projectDir = join(workRoot, "projects", dirSlug);
+  const homeDir = join(workRoot, "homes", dirSlug);
+  const cacheDir = settings.isolateCache ? join(sharedCacheDir, "isolated", dirSlug) : sharedCacheDir;
 
   rmSync(projectDir, { recursive: true, force: true });
   rmSync(homeDir, { recursive: true, force: true });
@@ -227,146 +234,175 @@ export async function runPackageCheck(
   const env = buildIsolatedEnv(homeDir, cacheDir, settings.nativeBuilds);
   const started = performance.now();
 
-  const installRes = await runProcess(
-    [elidePath, "uv", "install", ...settings.extraUvArgs, spec.requirement],
-    {
-      cwd: projectDir,
-      env,
-      timeoutMs: settings.installTimeoutMs,
-      maxOutputBytes: 256_000,
-    },
-  );
-  const installOutput = `${installRes.stdout}\n${installRes.stderr}`;
-  if (PYTHON_NOT_INSTALLED_RE.test(installOutput)) {
-    throw new Error(`Elide binary at ${elidePath} does not have Python support installed`);
-  }
-
-  const builtPackages = parseBuiltPackages(installOutput);
-  const builtTargetFromSource = builtPackages.includes(slug);
-
-  if (installRes.timedOut) {
-    return {
-      kind: "test",
-      id,
-      status: "error",
-      durationMs: Math.round(performance.now() - started),
-      message: `[install] timed out after ${Math.round(settings.installTimeoutMs / 1000)}s`,
-      meta: {
-        suite: "python-packages",
-        category: spec.group,
-        package: spec.name,
-        stage: "install",
-        builtPackages,
-        builtFromSource: builtTargetFromSource,
-      },
+  try {
+    const builtSet = new Set<string>();
+    const installTail: string[] = [];
+    let pythonNotInstalled = false;
+    const onInstallLine = (line: string): void => {
+      if (PYTHON_NOT_INSTALLED_RE.test(line)) pythonNotInstalled = true;
+      const m = BUILT_LINE_RE.exec(line);
+      if (m?.[1]) builtSet.add(normalizePackageName(m[1]));
+      installTail.push(line);
+      if (installTail.length > MAX_TAIL_LINES) installTail.shift();
     };
-  }
 
-  if (installRes.exitCode !== 0) {
-    return {
-      kind: "test",
-      id,
-      status: "fail",
-      durationMs: Math.round(performance.now() - started),
-      message: summarizeFailure("install", installRes.exitCode, installOutput),
-      meta: {
-        suite: "python-packages",
-        category: spec.group,
-        package: spec.name,
-        stage: "install",
-        builtPackages,
-        builtFromSource: builtTargetFromSource,
+    const installRes = await runProcess(
+      [elidePath, "uv", "install", ...settings.extraUvArgs, spec.requirement],
+      {
+        cwd: projectDir,
+        env,
+        timeoutMs: settings.installTimeoutMs,
+        maxOutputBytes: 256_000,
+        onStdoutLine: onInstallLine,
+        onStderrLine: onInstallLine,
       },
+    );
+    const installOutput = installTail.length > 0 ? installTail.join("\n") : `${installRes.stdout}\n${installRes.stderr}`;
+    if (pythonNotInstalled || PYTHON_NOT_INSTALLED_RE.test(installOutput)) {
+      throw new Error(`Elide binary at ${elidePath} does not have Python support installed`);
+    }
+
+    const builtPackages = [...builtSet];
+    const targetNativeDist = normalizePackageName(spec.nativeDist ?? spec.name);
+    const builtTargetFromSource = builtPackages.includes(targetNativeDist);
+
+    if (installRes.timedOut) {
+      return {
+        kind: "test",
+        id,
+        status: "error",
+        durationMs: Math.round(performance.now() - started),
+        message: `[install] timed out after ${Math.round(settings.installTimeoutMs / 1000)}s`,
+        meta: {
+          suite: "python-packages",
+          category: spec.group,
+          package: spec.name,
+          stage: "install",
+          builtPackages,
+          builtFromSource: builtTargetFromSource,
+        },
+      };
+    }
+
+    if (installRes.exitCode !== 0) {
+      return {
+        kind: "test",
+        id,
+        status: "fail",
+        durationMs: Math.round(performance.now() - started),
+        message: summarizeFailure("install", installRes.exitCode, installOutput),
+        meta: {
+          suite: "python-packages",
+          category: spec.group,
+          package: spec.name,
+          stage: "install",
+          builtPackages,
+          builtFromSource: builtTargetFromSource,
+        },
+      };
+    }
+
+    const sitePackages = join(projectDir, ".dev/dependencies/pypi/site-packages");
+    const nativeModules = findInstalledNativeModules(sitePackages);
+
+    if (settings.requireNativeBuild && spec.native && !builtTargetFromSource) {
+      return {
+        kind: "test",
+        id,
+        status: "fail",
+        durationMs: Math.round(performance.now() - started),
+        message: `[verify] ${spec.nativeDist ?? spec.name} was not built from source`,
+        meta: {
+          suite: "python-packages",
+          category: spec.group,
+          package: spec.name,
+          stage: "verify",
+          builtPackages,
+          builtFromSource: false,
+          nativeModulesCount: nativeModules.length,
+        },
+      };
+    }
+
+    const importTail: string[] = [];
+    const onImportLine = (line: string): void => {
+      importTail.push(line);
+      if (importTail.length > MAX_TAIL_LINES) importTail.shift();
     };
-  }
-
-  const sitePackages = join(projectDir, ".dev/dependencies/pypi/site-packages");
-  const nativeModules = findInstalledNativeModules(sitePackages);
-
-  if (settings.requireNativeBuild && spec.native && !builtTargetFromSource) {
-    return {
-      kind: "test",
-      id,
-      status: "fail",
-      durationMs: Math.round(performance.now() - started),
-      message: `[verify] ${spec.name} was not built from source`,
-      meta: {
-        suite: "python-packages",
-        category: spec.group,
-        package: spec.name,
-        stage: "verify",
-        builtPackages,
-        builtFromSource: false,
-        nativeModulesCount: nativeModules.length,
+    const importRes = await runProcess(
+      [elidePath, "python", "-c", spec.smoke],
+      {
+        cwd: projectDir,
+        env,
+        timeoutMs: settings.importTimeoutMs,
+        maxOutputBytes: 128_000,
+        onStdoutLine: onImportLine,
+        onStderrLine: onImportLine,
       },
-    };
-  }
+    );
+    const importOutput = importTail.length > 0 ? importTail.join("\n") : `${importRes.stdout}\n${importRes.stderr}`;
+    const durationMs = Math.round(performance.now() - started);
 
-  const importRes = await runProcess(
-    [elidePath, "python", "-c", spec.smoke],
-    {
-      cwd: projectDir,
-      env,
-      timeoutMs: settings.importTimeoutMs,
-      maxOutputBytes: 128_000,
-    },
-  );
-  const importOutput = `${importRes.stdout}\n${importRes.stderr}`;
-  const durationMs = Math.round(performance.now() - started);
+    if (importRes.timedOut) {
+      return {
+        kind: "test",
+        id,
+        status: "error",
+        durationMs,
+        message: `[import] timed out after ${Math.round(settings.importTimeoutMs / 1000)}s`,
+        meta: {
+          suite: "python-packages",
+          category: spec.group,
+          package: spec.name,
+          stage: "import",
+          builtPackages,
+          builtFromSource: builtTargetFromSource,
+          nativeModulesCount: nativeModules.length,
+        },
+      };
+    }
 
-  if (importRes.timedOut) {
+    if (importRes.exitCode !== 0) {
+      return {
+        kind: "test",
+        id,
+        status: "fail",
+        durationMs,
+        message: summarizeFailure("import", importRes.exitCode, importOutput),
+        meta: {
+          suite: "python-packages",
+          category: spec.group,
+          package: spec.name,
+          stage: "import",
+          builtPackages,
+          builtFromSource: builtTargetFromSource,
+          nativeModulesCount: nativeModules.length,
+        },
+      };
+    }
+
     return {
       kind: "test",
       id,
-      status: "error",
+      status: "pass",
       durationMs,
-      message: `[import] timed out after ${Math.round(settings.importTimeoutMs / 1000)}s`,
       meta: {
         suite: "python-packages",
         category: spec.group,
         package: spec.name,
-        stage: "import",
+        stage: "ok",
         builtPackages,
         builtFromSource: builtTargetFromSource,
         nativeModulesCount: nativeModules.length,
       },
     };
+  } finally {
+    rmSync(projectDir, { recursive: true, force: true });
+    rmSync(homeDir, { recursive: true, force: true });
+    if (settings.isolateCache) {
+      rmSync(cacheDir, { recursive: true, force: true });
+    }
   }
-
-  if (importRes.exitCode !== 0) {
-    return {
-      kind: "test",
-      id,
-      status: "fail",
-      durationMs,
-      message: summarizeFailure("import", importRes.exitCode, importOutput),
-      meta: {
-        suite: "python-packages",
-        category: spec.group,
-        package: spec.name,
-        stage: "import",
-        builtPackages,
-        builtFromSource: builtTargetFromSource,
-        nativeModulesCount: nativeModules.length,
-      },
-    };
-  }
-
-  return {
-    kind: "test",
-    id,
-    status: "pass",
-    durationMs,
-    meta: {
-      suite: "python-packages",
-      category: spec.group,
-      package: spec.name,
-      stage: "ok",
-      builtPackages,
-      builtFromSource: builtTargetFromSource,
-      nativeModulesCount: nativeModules.length,
-    },
-  };
 }
 
 export function renderPackagesMatrixMd(results: TestResult[]): string {
@@ -403,6 +439,7 @@ export const pythonPackagesAdapter: Adapter = {
         kind: "test",
         id: packageTestId(spec),
         status: "skip",
+        durationMs: 0,
         meta: {
           suite: "python-packages",
           category: spec.group,
@@ -413,23 +450,28 @@ export const pythonPackagesAdapter: Adapter = {
 
     if (selected.length === 0) return;
 
-    // Preflight Python support once so a non-Python Elide fails fast instead of failing N packages.
-    const probe = await runProcess([ctx.elidePath, "python", "-c", "import sys; print(sys.version)"], {
-      cwd: ctx.workspacePath,
-      timeoutMs: 30_000,
-    });
-    if (probe.exitCode !== 0 || PYTHON_NOT_INSTALLED_RE.test(probe.stdout + probe.stderr)) {
-      throw new Error(
-        `Elide Python preflight failed (exit ${probe.exitCode}): ${(probe.stderr || probe.stdout).trim()}`,
-      );
-    }
-
     // Keep uv's build cache under os.tmpdir() (outside any repo checkout) so Cargo builds inside
     // unpacked sdists cannot walk upward and pick up an unrelated workspace `Cargo.toml`.
     const workRoot = join(ctx.workspacePath, "packages-run");
     const sharedCacheDir = mkdtempSync(join(tmpdir(), "elide-py-pkgs-cache-"));
+    const probeHome = join(sharedCacheDir, "preflight-home");
+    mkdirSync(probeHome, { recursive: true });
+    mkdirSync(ctx.workspacePath, { recursive: true });
 
     try {
+      // Preflight Python support under the same isolated environment used for package builds so a
+      // non-Python or misconfigured Elide fails fast instead of failing N packages.
+      const probe = await runProcess([ctx.elidePath, "python", "-c", "import sys; print(sys.version)"], {
+        cwd: ctx.workspacePath,
+        env: buildIsolatedEnv(probeHome, sharedCacheDir, settings.nativeBuilds),
+        timeoutMs: 30_000,
+      });
+      if (probe.exitCode !== 0 || PYTHON_NOT_INSTALLED_RE.test(probe.stdout + probe.stderr)) {
+        throw new Error(
+          `Elide Python preflight failed (exit ${probe.exitCode}): ${(probe.stderr || probe.stdout).trim()}`,
+        );
+      }
+
       const concurrency = Math.max(1, Math.min(ctx.threads, settings.maxShards));
       yield* runTaskPool(selected, concurrency, async (spec) => {
         const result = await runPackageCheck(ctx.elidePath, spec, workRoot, sharedCacheDir, settings);

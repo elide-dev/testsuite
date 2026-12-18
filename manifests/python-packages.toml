@@ -115,6 +115,7 @@ name = "pydantic"
 group = "tier2-core-native"
 import = "pydantic"
 native = true
+native_dist = "pydantic-core"
 smoke = "from pydantic import BaseModel\nclass M(BaseModel):\n    x: int\nassert M(x='42').x == 42"
 
 [[package]]
@@ -122,6 +123,7 @@ name = "fastapi"
 group = "tier2-core-native"
 import = "fastapi"
 native = true
+native_dist = "pydantic-core"
 smoke = "from fastapi import FastAPI; app = FastAPI(); assert app.title == 'FastAPI'"
 
 [[package]]

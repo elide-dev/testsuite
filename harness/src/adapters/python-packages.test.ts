@@ -26,9 +26,13 @@ test("loads the checked-in python-packages manifest with all 45 packages", () =>
   expect(sklearn).toBeDefined();
   expect(sklearn!.importModule).toBe("sklearn");
   expect(sklearn!.native).toBe(true);
+  const pydantic = specs.find((s) => s.name === "pydantic");
+  expect(pydantic?.nativeDist).toBe("pydantic-core");
+  const fastapi = specs.find((s) => s.name === "fastapi");
+  expect(fastapi?.nativeDist).toBe("pydantic-core");
 });
 
-test("selectPythonPackages honors include globs, --filter patterns, and skipGlobs", () => {
+test("selectPythonPackages honors include globs, --filter patterns, and id-only skipGlobs", () => {
   const specs = loadPythonPackagesManifest(join(REPO_ROOT, "manifests/python-packages.toml"));
   const { selected, skipped } = selectPythonPackages(
     specs,
@@ -38,6 +42,11 @@ test("selectPythonPackages honors include globs, --filter patterns, and skipGlob
   );
   expect(selected.map((s) => s.name)).toEqual(["numpy"]);
   expect(skipped.map((s) => s.name)).toEqual(["pandas"]);
+
+  // Bare package/group names without `group/` must not skip, matching expectations/compare.ts.
+  const bareSkip = selectPythonPackages(specs, ["tier2-core-native/*"], ["numpy"], ["numpy", "tier2-core-native"]);
+  expect(bareSkip.selected.map((s) => s.name)).toEqual(["numpy"]);
+  expect(bareSkip.skipped).toEqual([]);
 });
 
 test("parseBuiltPackages normalizes built wheel names from uv output", () => {
@@ -55,6 +64,8 @@ test("summarizeFailure extracts concise actionable error lines", () => {
   expect(summarizeFailure("install", 1, installOut)).toBe("[install] error: clang exited with status 1");
   const importOut = "Traceback (most recent call last):\nModuleNotFoundError: No module named 'foo'\n";
   expect(summarizeFailure("import", 1, importOut)).toBe("[import] ModuleNotFoundError: No module named 'foo'");
+  const chained = "ImportError: earlier failure\nDuring handling of the above exception:\nImportError: final root cause\n";
+  expect(summarizeFailure("import", 1, chained)).toBe("[import] ImportError: final root cause");
 });
 
 test("findInstalledNativeModules finds .so and .dylib entries in dist-info RECORD", () => {
@@ -86,6 +97,13 @@ import = "good_pkg"
 native = true
 
 [[package]]
+name = "wrapper-pkg"
+group = "tier1"
+import = "wrapper_pkg"
+native = true
+native_dist = "wrapper-core"
+
+[[package]]
 name = "bad-import"
 group = "tier1"
 import = "bad_import"
@@ -103,7 +121,10 @@ import = "skipped_pkg"
       `#!/bin/sh
 if [ "$1" = "python" ]; then
   case "$3" in
-    *"sys.version"*) echo "3.13.0"; exit 0 ;;
+    *"sys.version"*)
+      # Preflight must run under the same isolated environment as package runs.
+      [ "$ELIDE_PYTHON_NATIVE_BUILDS" = "1" ] || exit 9
+      echo "3.13.0"; exit 0 ;;
     *"bad_import"*) echo "ImportError: missing symbol" >&2; exit 1 ;;
     *) exit 0 ;;
   esac
@@ -114,6 +135,9 @@ if [ "$1" = "uv" ] && [ "$2" = "install" ]; then
   if [ "$pkg" = "good-pkg" ]; then
     echo "   Built good-pkg==1.0"
     printf "good_pkg/_native.so,sha256=1,2\\n" > .dev/dependencies/pypi/site-packages/"$pkg"-1.0.dist-info/RECORD
+  elif [ "$pkg" = "wrapper-pkg" ]; then
+    echo "   Built wrapper-core==2.0"
+    printf "wrapper_core/_ext.so,sha256=1,2\\n" > .dev/dependencies/pypi/site-packages/"$pkg"-1.0.dist-info/RECORD
   else
     printf "bad_import/__init__.py,sha256=1,2\\n" > .dev/dependencies/pypi/site-packages/"$pkg"-1.0.dist-info/RECORD
   fi
@@ -146,6 +170,8 @@ exit 2
     expect(byId.get("tier1/good-pkg")?.status).toBe("pass");
     expect(byId.get("tier1/good-pkg")?.meta?.builtFromSource).toBe(true);
     expect(byId.get("tier1/good-pkg")?.meta?.nativeModulesCount).toBe(1);
+    expect(byId.get("tier1/wrapper-pkg")?.status).toBe("pass");
+    expect(byId.get("tier1/wrapper-pkg")?.meta?.builtFromSource).toBe(true);
     expect(byId.get("tier1/bad-import")?.status).toBe("fail");
     expect(byId.get("tier1/bad-import")?.message).toContain("[import] ImportError: missing symbol");
 
