@@ -9,7 +9,7 @@
   "jtreg": {
     "build": "Shipilev 7.5.1+1 bundle; reports 7.5.1-dev+0",
     "url": "https://builds.shipilev.net/jtreg/jtreg-7.5.1+1.zip",
-    "sha256": "18102bb9901e05a676455d6d6fd82de08f3a4471b6d1e8bc2663e0aced8b484e"
+    "sha256": "cc751844028f905808d402afd16896326baa90abfe1698614419d43e336787ab"
   },
   "scope": "test/jdk",
   "execution": {
