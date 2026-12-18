@@ -1,0 +1,7 @@
+# Hand-curated expectations for the Python package compatibility matrix (`python-packages`).
+# Failures discovered during baseline runs are tracked via `expectations/python-packages.ratchet.toml`
+# (`bun run testsuite --suite python-packages --ratchet`).
+
+[skip]
+
+[fail]

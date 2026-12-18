@@ -23,6 +23,7 @@ test("preserves binding-required workload order from registry.toml", () => {
     "test262",
     "node-api",
     "jdk-jtreg",
+    "python-packages",
   ]);
 });
 

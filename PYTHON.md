@@ -56,7 +56,6 @@ optional extension modules, locale, filesystem, process, and network support.
 ## Future Python Suites
 
 - [ ] PyPy compatibility tests or selected PyPy runtime regressions.
-- [ ] Popular pure-Python package test suites for standard-library integration
-  pressure, selected only when they are stable and deterministic.
+- [x] Python ecosystem package matrix (`python-packages`, `manifests/python-packages.toml`): 45 packages across 4 tiers (`tier1-pure-and-web`, `tier2-core-native`, `tier3-scientific-ml`, `tier4-heavy-ml-and-runtime`) validating `elide uv install` (with `ELIDE_PYTHON_NATIVE_BUILDS=1`) and `elide python` smoke tests.
 - [ ] Packaging/import ecosystem tests, such as focused `pip`, `packaging`, or
   `importlib_metadata` slices, once process and filesystem behavior is ready.
