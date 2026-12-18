@@ -389,7 +389,7 @@ exec sleep 5
     include: [],
     skipGlobs: [],
     threads: 1,
-    settings: { manifest, timeoutMs: 5_000, caseTimeoutMs: 50 },
+    settings: { manifest, timeoutMs: 5_000, caseTimeoutMs: 400 },
     workspacePath: join(root, "workspace"),
   };
 
@@ -399,7 +399,7 @@ exec sleep 5
     expect.objectContaining({
       id: "test_re.Hangs.test_forever",
       status: "error",
-      message: expect.stringContaining("timed out after 50ms"),
+      message: expect.stringContaining("timed out after 400ms"),
       meta: expect.objectContaining({
         upstreamPath: "test_re",
         subtest: "test_re.Hangs.test_forever",
