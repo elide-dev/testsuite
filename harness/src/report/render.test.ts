@@ -17,7 +17,9 @@ const cmp: Comparison = {
     { kind: "test", id: "language/r.js default", status: "fail", message: "x" },
     { kind: "test", id: "built-ins/n.js default", status: "pass" },
   ],
-  counts: { pass: 90, fail: 5, skip: 5, error: 0, total: 100 },
+  counts: { pass: 90, fail: 5, skip: 5, error: 0, total: 100, excluded: 0 },
+  excludedByReason: {},
+  skippedByReason: {},
 };
 
 test("suite report includes pass rate, regressions, new passes", () => {

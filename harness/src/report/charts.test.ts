@@ -6,7 +6,9 @@ const cmp: Comparison = {
   regressions: [{ kind: "test", id: "r", status: "fail" }],
   newPasses: [{ kind: "test", id: "n", status: "pass" }, { kind: "test", id: "m", status: "pass" }],
   observed: [],
-  counts: { pass: 60, fail: 10, error: 5, skip: 25, total: 100 },
+  counts: { pass: 60, fail: 10, error: 5, skip: 25, total: 100, excluded: 0 },
+  excludedByReason: {},
+  skippedByReason: {},
 };
 
 test("suite chart reports the overall rate over all tests and the rate vs expectations", () => {

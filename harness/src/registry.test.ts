@@ -10,6 +10,7 @@ test("loads test262 workload from registry.toml", () => {
   expect(t262!.path).toBe("suites/test262");
   expect(t262!.settings).toEqual({
     include: ["test/**/*.js"],
+    caseTimeoutMs: 65000,
   });
 });
 
