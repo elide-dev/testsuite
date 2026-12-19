@@ -472,9 +472,9 @@ export const pythonPackagesAdapter: Adapter = {
     // unpacked sdists cannot walk upward and pick up an unrelated workspace `Cargo.toml`.
     const workRoot = join(ctx.workspacePath, "packages-run");
     const sharedCacheDir = mkdtempSync(join(tmpdir(), "elide-py-pkgs-cache-"));
-    const probeHome = join(sharedCacheDir, "preflight-home");
+    const probeHome = join(workRoot, "preflight-home");
+    rmSync(probeHome, { recursive: true, force: true });
     mkdirSync(probeHome, { recursive: true });
-    mkdirSync(ctx.workspacePath, { recursive: true });
 
     try {
       if (settings.nativeBuilds) {
@@ -500,8 +500,8 @@ export const pythonPackagesAdapter: Adapter = {
         );
       }
 
-      const uvProbe = await runProcess([ctx.elidePath, "uv", "--version"], {
-        cwd: ctx.workspacePath,
+      const uvProbe = await runProcess([ctx.elidePath, "uv", "list"], {
+        cwd: probeHome,
         env: probeEnv,
         timeoutMs: 30_000,
       });
@@ -517,6 +517,7 @@ export const pythonPackagesAdapter: Adapter = {
         return [result];
       });
     } finally {
+      rmSync(probeHome, { recursive: true, force: true });
       rmSync(sharedCacheDir, { recursive: true, force: true });
     }
   },
