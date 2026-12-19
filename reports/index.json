@@ -1,6 +1,18 @@
 {
   "runs": [
     {
+      "workload": "python-packages",
+      "semver": "1.7.0+20261213.fba44fc",
+      "digest": "64ad0e826b57",
+      "pass": 16,
+      "total": 45,
+      "skip": 0,
+      "regressions": 0,
+      "newPasses": 0,
+      "finishedAt": "2026-12-19T23:09:46.694Z",
+      "reportDir": "1.7.0+20261213.fba44fc/64ad0e826b57/python-packages"
+    },
+    {
       "workload": "test262",
       "semver": "1.6.0+6e718933f",
       "digest": "4cbcae6c33a8",

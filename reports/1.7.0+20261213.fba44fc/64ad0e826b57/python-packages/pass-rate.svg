@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="214" viewBox="0 0 720 214" role="img" aria-labelledby="title desc">
+  <title id="title">python-packages pass-rate chart</title>
+  <desc id="desc">16 of 45 tests passed (35.6% overall, including skipped and suppressed tests); 45 of 45 are at or above the expectations baseline (100.0%); 0 regressions; 0 new passes.</desc>
+  <rect width="720" height="214" fill="#ffffff"/>
+  <text x="40" y="34" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="20" font-weight="700" fill="#1f2328">python-packages</text>
+  <text x="40" y="58" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="14" fill="#57606a">16/45 pass · 35.6% overall · 100.0% vs expectations</text>
+  <text x="40" y="78" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="11" fill="#57606a">all tests, incl. skipped/suppressed</text>
+  <rect x="40" y="84" width="640" height="24" fill="#f5f3ff"/>
+  <rect x="40.00" y="84" width="227.56" height="24" fill="#3b0764"><title>pass: 16</title></rect>
+  <rect x="267.56" y="84" width="412.44" height="24" fill="#7e22ce"><title>fail: 29</title></rect>
+  <text x="40" y="126" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="13" fill="#57606a">pass 16 · fail 29 · error 0 · skip 0</text>
+  <text x="40" y="144" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="11" fill="#57606a">vs expectations (only regressions count against it)</text>
+  <rect x="40" y="150" width="640" height="12" rx="3" fill="#f5f3ff"/>
+  <rect x="40" y="150" width="640.00" height="12" rx="3" fill="#c084fc"><title>at or above baseline: 45</title></rect>
+  <text x="40" y="180" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="13" fill="#57606a">45/45 at or above baseline · regressions 0 · new passes 0</text>
+</svg>
