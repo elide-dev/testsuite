@@ -281,62 +281,52 @@ jobs:
               cat "$matrix_md"
             fi
           } > "$body_file"
-          if command -v gh >/dev/null 2>&1; then
-            existing="$(gh pr list --head "$BRANCH" --state open --json url --jq '.[0].url // ""')"
-            if [[ -n "$existing" ]]; then
-              gh pr edit "$existing" --title "$title" --body-file "$body_file"
-              echo "Updated PR: $existing"
-            else
-              gh pr create --base "$BASE_BRANCH" --head "$BRANCH" --title "$title" --body-file "$body_file"
-            fi
-          else
-            docker run --rm \
-              -e GH_TOKEN \
-              -e GITHUB_REPOSITORY \
-              -e GITHUB_API_URL="${GITHUB_API_URL:-https://api.github.com}" \
-              -e BRANCH \
-              -e BASE_BRANCH \
-              -e PR_TITLE="$title" \
-              -v "${body_file}:/tmp/pr-body.md:ro" \
-              --entrypoint bun \
-              "$IMAGE" \
-              -e '
-                import { readFileSync } from "node:fs";
-                const api = (process.env.GITHUB_API_URL || "https://api.github.com").replace(/\/$/, "");
-                const repo = process.env.GITHUB_REPOSITORY!;
-                const owner = repo.split("/")[0];
-                const branch = process.env.BRANCH!;
-                const base = process.env.BASE_BRANCH || "main";
-                const title = process.env.PR_TITLE!;
-                const body = readFileSync("/tmp/pr-body.md", "utf8");
-                const headers = {
-                  Authorization: `Bearer ${process.env.GH_TOKEN}`,
-                  Accept: "application/vnd.github+json",
-                  "Content-Type": "application/json",
-                  "X-GitHub-Api-Version": "2022-11-28",
-                };
-                const listUrl = `${api}/repos/${repo}/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}`;
-                const listRes = await fetch(listUrl, { headers });
-                if (!listRes.ok) throw new Error(`GET ${listUrl} failed (${listRes.status}): ${await listRes.text()}`);
-                const existing = (await listRes.json()) as Array<{ number: number; html_url: string }>;
-                if (existing.length > 0) {
-                  const pr = existing[0]!;
-                  const res = await fetch(`${api}/repos/${repo}/pulls/${pr.number}`, {
-                    method: "PATCH",
-                    headers,
-                    body: JSON.stringify({ title, body }),
-                  });
-                  if (!res.ok) throw new Error(`PATCH PR #${pr.number} failed (${res.status}): ${await res.text()}`);
-                  console.log(`Updated PR: ${pr.html_url}`);
-                } else {
-                  const res = await fetch(`${api}/repos/${repo}/pulls`, {
-                    method: "POST",
-                    headers,
-                    body: JSON.stringify({ title, body, head: branch, base }),
-                  });
-                  if (!res.ok) throw new Error(`POST PR failed (${res.status}): ${await res.text()}`);
-                  const created = (await res.json()) as { html_url: string };
-                  console.log(`Created PR: ${created.html_url}`);
-                }
-              '
-          fi
+          docker run --rm \
+            -e GH_TOKEN \
+            -e GITHUB_REPOSITORY \
+            -e GITHUB_API_URL="${GITHUB_API_URL:-https://api.github.com}" \
+            -e BRANCH \
+            -e BASE_BRANCH \
+            -e PR_TITLE="$title" \
+            -v "${body_file}:/tmp/pr-body.md:ro" \
+            --entrypoint bun \
+            "$IMAGE" \
+            -e '
+              import { readFileSync } from "node:fs";
+              const api = (process.env.GITHUB_API_URL || "https://api.github.com").replace(/\/$/, "");
+              const repo = process.env.GITHUB_REPOSITORY!;
+              const owner = repo.split("/")[0];
+              const branch = process.env.BRANCH!;
+              const base = process.env.BASE_BRANCH || "main";
+              const title = process.env.PR_TITLE!;
+              const body = readFileSync("/tmp/pr-body.md", "utf8");
+              const headers = {
+                Authorization: `Bearer ${process.env.GH_TOKEN}`,
+                Accept: "application/vnd.github+json",
+                "Content-Type": "application/json",
+                "X-GitHub-Api-Version": "2022-11-28",
+              };
+              const listUrl = `${api}/repos/${repo}/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}`;
+              const listRes = await fetch(listUrl, { headers });
+              if (!listRes.ok) throw new Error(`GET ${listUrl} failed (${listRes.status}): ${await listRes.text()}`);
+              const existing = (await listRes.json()) as Array<{ number: number; html_url: string }>;
+              if (existing.length > 0) {
+                const pr = existing[0]!;
+                const res = await fetch(`${api}/repos/${repo}/pulls/${pr.number}`, {
+                  method: "PATCH",
+                  headers,
+                  body: JSON.stringify({ title, body }),
+                });
+                if (!res.ok) throw new Error(`PATCH PR #${pr.number} failed (${res.status}): ${await res.text()}`);
+                console.log(`Updated PR: ${pr.html_url}`);
+              } else {
+                const res = await fetch(`${api}/repos/${repo}/pulls`, {
+                  method: "POST",
+                  headers,
+                  body: JSON.stringify({ title, body, head: branch, base }),
+                });
+                if (!res.ok) throw new Error(`POST PR failed (${res.status}): ${await res.text()}`);
+                const created = (await res.json()) as { html_url: string };
+                console.log(`Created PR: ${created.html_url}`);
+              }
+            '
