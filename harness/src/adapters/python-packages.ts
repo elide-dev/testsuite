@@ -423,23 +423,148 @@ export async function runPackageCheck(
   }
 }
 
+const TIER_LABELS: Record<string, string> = {
+  "tier1-pure-and-web": "Tier 1: Pure Python & Web",
+  "tier2-core-native": "Tier 2: Core Native",
+  "tier3-scientific-ml": "Tier 3: Scientific & ML",
+  "tier4-heavy-ml-and-runtime": "Tier 4: Heavy ML & Runtimes",
+};
+
+function formatTierLabel(group: string): string {
+  return TIER_LABELS[group] ?? (group || "-");
+}
+
+function escapeMdCell(text: string): string {
+  return text.replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
+}
+
+export function formatFailureReason(message: string | undefined, stage: string): string {
+  let text = (message ?? "").replace(/\s+/g, " ").trim();
+  if (!text) return "-";
+
+  // Strip leading `[install] ` / `[import] ` / `[timeout] ` tag because Stage has its own column.
+  if (stage && text.startsWith(`[${stage}]`)) {
+    text = text.slice(stage.length + 2).trim();
+  } else {
+    text = text.replace(/^\[(install|import|timeout)\]\s*/i, "");
+  }
+
+  // Drop uv's generic boilerplate hint.
+  text = text.replace(/\s*\|\s*hint:\s*Build failures usually indicate a problem with the package or the build environment\.?$/i, "").trim();
+
+  // Surface transitive dependency build failures clearly instead of burying them after `ninja: build stopped`.
+  const depMatch = text.match(/^(.*?)\s*\|\s*hint:\s*`([^`]+)`\s*\(v([^)]+)\)\s+was included because\s+`[^`]+`\s*(?:\([^)]+\)\s*)?depends on\s+`[^`]+`(.*)$/i);
+  if (depMatch) {
+    const lead = depMatch[1]!.replace(/^exited \d+:\s*/i, "").replace(/:\s*subcommand failed\.?$/i, "").trim();
+    const dep = `${depMatch[2]}==${depMatch[3]}`;
+    text = lead ? `Failed building dependency \`${dep}\` (${lead})` : `Failed building dependency \`${dep}\``;
+  } else {
+    text = text.replace(/^error:\s*/i, "").replace(/^exited \d+:\s*/i, "").trim();
+  }
+
+  const MAX_REASON_LEN = 140;
+  if (text.length > MAX_REASON_LEN) {
+    text = `${text.slice(0, MAX_REASON_LEN - 1).trimEnd()}…`;
+  }
+  return escapeMdCell(text);
+}
+
 export function renderPackagesMatrixMd(results: TestResult[]): string {
-  const lines = [
+  const working = results.filter((r) => r.status === "pass");
+  const failing = results.filter((r) => r.status === "fail" || r.status === "error");
+  const skipped = results.filter((r) => r.status === "skip");
+  const total = results.length;
+  const pct = total > 0 ? ((working.length / total) * 100).toFixed(1) : "0.0";
+
+  const summaryParts = [`${working.length} working`, `${failing.length} failing`];
+  if (skipped.length > 0) summaryParts.push(`${skipped.length} skipped`);
+
+  const lines: string[] = [
     "# Python Package Compatibility Matrix",
     "",
-    "| Package | Group | Status | Source Build | Native Ext | Time | Notes |",
-    "|---|---|---|---:|---:|---:|---|",
+    `**${working.length} / ${total} passing (${pct}%)** — ${summaryParts.join(" · ")}`,
+    "",
+    "## Summary by Tier",
+    "",
+    skipped.length > 0
+      ? "| Tier | Working | Failing | Skipped | Total | Pass Rate |"
+      : "| Tier | Working | Failing | Total | Pass Rate |",
+    skipped.length > 0 ? "|---|---:|---:|---:|---:|---:|" : "|---|---:|---:|---:|---:|",
   ];
+
+  // Preserve manifest group order while aggregating counts per tier.
+  const tierOrder: string[] = [];
+  const tierStats = new Map<string, { pass: number; fail: number; skip: number }>();
   for (const r of results) {
-    const pkg = String(r.meta?.package ?? r.id);
     const group = String(r.meta?.category ?? "");
-    const builtList = Array.isArray(r.meta?.builtPackages) ? (r.meta.builtPackages as string[]) : [];
-    const built = r.meta?.builtFromSource ? "yes" : builtList.length > 0 ? `deps (${builtList.length})` : "no";
-    const nativeCount = typeof r.meta?.nativeModulesCount === "number" ? String(r.meta.nativeModulesCount) : "-";
-    const sec = r.durationMs !== undefined ? `${(r.durationMs / 1000).toFixed(1)}s` : "-";
-    const notes = (r.message ?? "").replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
-    lines.push(`| \`${pkg}\` | ${group} | ${r.status} | ${built} | ${nativeCount} | ${sec} | ${notes} |`);
+    let entry = tierStats.get(group);
+    if (!entry) {
+      entry = { pass: 0, fail: 0, skip: 0 };
+      tierStats.set(group, entry);
+      tierOrder.push(group);
+    }
+    if (r.status === "pass") entry.pass++;
+    else if (r.status === "skip") entry.skip++;
+    else entry.fail++;
   }
+
+  for (const group of tierOrder) {
+    const s = tierStats.get(group)!;
+    const tTotal = s.pass + s.fail + s.skip;
+    const tPct = tTotal > 0 ? `${((s.pass / tTotal) * 100).toFixed(1)}%` : "0.0%";
+    const label = escapeMdCell(formatTierLabel(group));
+    lines.push(
+      skipped.length > 0
+        ? `| ${label} | ${s.pass} | ${s.fail} | ${s.skip} | ${tTotal} | ${tPct} |`
+        : `| ${label} | ${s.pass} | ${s.fail} | ${tTotal} | ${tPct} |`,
+    );
+  }
+  lines.push(
+    skipped.length > 0
+      ? `| **Total** | **${working.length}** | **${failing.length}** | **${skipped.length}** | **${total}** | **${pct}%** |`
+      : `| **Total** | **${working.length}** | **${failing.length}** | **${total}** | **${pct}%** |`,
+  );
+
+  lines.push("", `## ✅ Working (${working.length})`, "");
+  if (working.length === 0) {
+    lines.push("_None_");
+  } else {
+    lines.push("| Package | Tier | Source Build | Native Ext | Time |", "|---|---|---:|---:|---:|");
+    for (const r of working) {
+      const pkg = escapeMdCell(String(r.meta?.package ?? r.id));
+      const tier = escapeMdCell(formatTierLabel(String(r.meta?.category ?? "")));
+      const builtList = Array.isArray(r.meta?.builtPackages) ? (r.meta.builtPackages as string[]) : [];
+      const built = r.meta?.builtFromSource ? "yes" : builtList.length > 0 ? `deps (${builtList.length})` : "no";
+      const nativeCount = typeof r.meta?.nativeModulesCount === "number" ? String(r.meta.nativeModulesCount) : "-";
+      const sec = r.durationMs !== undefined ? `${(r.durationMs / 1000).toFixed(1)}s` : "-";
+      lines.push(`| \`${pkg}\` | ${tier} | ${built} | ${nativeCount} | ${sec} |`);
+    }
+  }
+
+  lines.push("", `## ❌ Failing (${failing.length})`, "");
+  if (failing.length === 0) {
+    lines.push("_None_");
+  } else {
+    lines.push("| Package | Tier | Stage | Time | Reason |", "|---|---|---|---:|---|");
+    for (const r of failing) {
+      const pkg = escapeMdCell(String(r.meta?.package ?? r.id));
+      const tier = escapeMdCell(formatTierLabel(String(r.meta?.category ?? "")));
+      const stage = String(r.meta?.stage ?? (r.message?.match(/^\[(install|import|timeout)\]/i)?.[1] ?? "fail")).toLowerCase();
+      const sec = r.durationMs !== undefined ? `${(r.durationMs / 1000).toFixed(1)}s` : "-";
+      const reason = formatFailureReason(r.message, stage);
+      lines.push(`| \`${pkg}\` | ${tier} | \`${escapeMdCell(stage)}\` | ${sec} | ${reason} |`);
+    }
+  }
+
+  if (skipped.length > 0) {
+    lines.push("", `## ⏭️ Skipped (${skipped.length})`, "", "| Package | Tier |", "|---|---|");
+    for (const r of skipped) {
+      const pkg = escapeMdCell(String(r.meta?.package ?? r.id));
+      const tier = escapeMdCell(formatTierLabel(String(r.meta?.category ?? "")));
+      lines.push(`| \`${pkg}\` | ${tier} |`);
+    }
+  }
+
   return `${lines.join("\n")}\n`;
 }
 

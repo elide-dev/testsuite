@@ -202,11 +202,46 @@ exit 2
     expect(byId.get("tier1/bad-import")?.message).toContain("[import] ImportError: missing symbol");
 
     const reports = await pythonPackagesAdapter.reports!(ctx, results);
-    expect(reports["packages-matrix.md"]).toContain("| `good-pkg` | tier1 | pass | yes | 1 |");
-    expect(reports["packages-matrix.md"]).toContain("| `bad-import` | tier1 | fail |");
+    const matrixMd = reports["packages-matrix.md"]!;
+    expect(matrixMd).toContain("**2 / 4 passing (50.0%)** — 2 working · 1 failing · 1 skipped");
+    expect(matrixMd).toContain("## Summary by Tier");
+    expect(matrixMd).toContain("## ✅ Working (2)");
+    expect(matrixMd).toContain("| `good-pkg` | tier1 | yes | 1 |");
+    expect(matrixMd).toContain("## ❌ Failing (1)");
+    expect(matrixMd).toContain("| `bad-import` | tier1 | `import` |");
+    expect(matrixMd).toContain("ImportError: missing symbol");
+    expect(matrixMd).toContain("## ⏭️ Skipped (1)");
+    expect(matrixMd).toContain("| `skipped-pkg` | tier1 |");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("renderPackagesMatrixMd formats tier summaries and cleans up transitive failure reasons", () => {
+  const md = renderPackagesMatrixMd([
+    {
+      kind: "test",
+      id: "tier1-pure-and-web/requests",
+      status: "pass",
+      durationMs: 1600,
+      meta: { category: "tier1-pure-and-web", package: "requests", builtFromSource: false, nativeModulesCount: 0 },
+    },
+    {
+      kind: "test",
+      id: "tier3-scientific-ml/scipy",
+      status: "fail",
+      durationMs: 69200,
+      message:
+        "[install] exited 1: ninja: build stopped: subcommand failed. | hint: `numpy` (v2.4.4) was included because `scipy` (v1.18.1) depends on `numpy` | hint: Build failures usually indicate a problem with the package or the build environment",
+      meta: { category: "tier3-scientific-ml", package: "scipy", stage: "install" },
+    },
+  ]);
+  expect(md).toContain("**1 / 2 passing (50.0%)** — 1 working · 1 failing");
+  expect(md).toContain("| Tier 1: Pure Python & Web | 1 | 0 | 1 | 100.0% |");
+  expect(md).toContain("| Tier 3: Scientific & ML | 0 | 1 | 1 | 0.0% |");
+  expect(md).toContain("| `scipy` | Tier 3: Scientific & ML | `install` | 69.2s | Failed building dependency `numpy==2.4.4` (ninja: build stopped) |");
+  expect(md).not.toContain("Build failures usually indicate");
+  expect(md).not.toContain("## ⏭️ Skipped");
 });
 
 test("preflight fails fast when uv tooling or Python build kit is missing", async () => {

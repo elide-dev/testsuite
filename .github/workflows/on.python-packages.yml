@@ -267,11 +267,22 @@ jobs:
         run: |
           set -euo pipefail
           title="ci: update python-packages compatibility matrix"
-          body="Automated python-packages compatibility matrix update from ${GITHUB_WORKFLOW} run ${GITHUB_RUN_ID}."
+          body_file="${RUNNER_TEMP}/pr-body.md"
+          {
+            echo "Automated python-packages compatibility matrix update from ${GITHUB_WORKFLOW} run ${GITHUB_RUN_ID}."
+            matrix_md=""
+            if [[ -f "${RUNNER_TEMP}/py-pkgs-run-start" ]]; then
+              matrix_md="$(find reports -path '*/python-packages/packages-matrix.md' -type f -newer "${RUNNER_TEMP}/py-pkgs-run-start" -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n 1 | cut -d' ' -f2- || true)"
+            fi
+            if [[ -n "$matrix_md" && -f "$matrix_md" ]]; then
+              echo ""
+              cat "$matrix_md"
+            fi
+          } > "$body_file"
           existing="$(gh pr list --head "$BRANCH" --state open --json url --jq '.[0].url // ""')"
           if [[ -n "$existing" ]]; then
-            gh pr edit "$existing" --title "$title" --body "$body"
+            gh pr edit "$existing" --title "$title" --body-file "$body_file"
             echo "Updated PR: $existing"
           else
-            gh pr create --base "${GITHUB_REF_NAME:-main}" --head "$BRANCH" --title "$title" --body "$body"
+            gh pr create --base "${GITHUB_REF_NAME:-main}" --head "$BRANCH" --title "$title" --body-file "$body_file"
           fi
