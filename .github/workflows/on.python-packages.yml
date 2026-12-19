@@ -146,7 +146,7 @@ jobs:
           mkdir -p .harness
           docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}/.harness:/work/.harness" -e HOME=/work/.harness --entrypoint /opt/elide/bin/elide "$IMAGE" --version
           docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}/.harness:/work/.harness" -e HOME=/work/.harness --entrypoint /opt/elide/bin/elide "$IMAGE" python -c "import sys; print('Python', sys.version)"
-          docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}/.harness:/work/.harness" -e HOME=/work/.harness --entrypoint /opt/elide/bin/elide "$IMAGE" uv --version
+          docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}/.harness:/work/.harness" -w /work/.harness -e HOME=/work/.harness -e UV_CACHE_DIR=/tmp/uv-preflight-cache --entrypoint /opt/elide/bin/elide "$IMAGE" uv list
           docker run --rm --user "$(id -u):$(id -g)" --entrypoint /bin/sh "$IMAGE" -c '
             set -eu
             test -x /opt/elide/lib/llvm/toolchain/libexec/tools/cc

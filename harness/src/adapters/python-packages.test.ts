@@ -142,9 +142,10 @@ if [ "$1" = "python" ]; then
     *) exit 0 ;;
   esac
 fi
-if [ "$1" = "uv" ] && [ "$2" = "--version" ]; then
+if [ "$1" = "uv" ] && [ "$2" = "list" ]; then
   [ "$ELIDE_PYTHON_NATIVE_BUILDS" = "1" ] || exit 9
-  echo "uv 0.9.0"
+  cache="$(cd "$UV_CACHE_DIR" && pwd -P)"
+  case "$(pwd -P)/" in "$cache"/*) exit 7 ;; esac
   exit 0
 fi
 if [ "$1" = "uv" ] && [ "$2" = "install" ]; then
@@ -262,7 +263,7 @@ exit 2
       }
     }).toThrow(/Python build kit staged/);
 
-    // Once the kit's `cc` wrapper exists, preflight proceeds to `elide uv --version` and fails fast there.
+    // Once the kit's `cc` wrapper exists, preflight proceeds to `elide uv list` and fails fast there.
     const kitTools = join(elideRoot, "lib", "llvm", "toolchain", "libexec", "tools");
     mkdirSync(kitTools, { recursive: true });
     writeFileSync(join(kitTools, "cc"), "#!/bin/sh\nexit 0\n");
