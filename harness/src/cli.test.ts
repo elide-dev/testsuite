@@ -422,6 +422,74 @@ test("updates README compatibility summary only when requested", async () => {
   }
 });
 
+test("embeds freshly written python-packages matrix into README during --update-summaries", async () => {
+  const root = mkdtempSync(join(tmpdir(), "cli-readme-py-matrix-"));
+  const adapterId = "fixture-readme-py-matrix";
+  const adapter: Adapter = {
+    id: adapterId,
+    kind: "test",
+    async *run(): AsyncIterable<Result> {
+      yield { kind: "test", id: "tier1-pure-and-web/requests", status: "pass" };
+    },
+    async reports() {
+      return {
+        "packages-matrix.md": [
+          "# Python Package Compatibility Matrix",
+          "",
+          "**1 / 1 passing (100.0%)** — 1 working · 0 failing",
+          "",
+          "## ✅ Working (1)",
+          "",
+          "| Package |",
+          "|---|",
+          "| `requests` |",
+          "",
+        ].join("\n"),
+      };
+    },
+  };
+  ADAPTERS[adapterId] = adapter;
+  try {
+    writeFixtureElide(root);
+    await writeHarnessFixture(root, adapterId, ["python-packages"]);
+    writeFileSync(join(root, "README.md"), "# fixture\n\n## How it works\n\nBody.\n");
+
+    const code = await main({
+      ...parseArgs([
+        "run",
+        "python-packages",
+        "--registry",
+        join(root, "registry.toml"),
+        "--repo-root",
+        root,
+        "--elide-path",
+        join(root, "elide"),
+        "--digest",
+        "abcdef1234567890",
+        "--suite-root",
+        join(root, "suites"),
+        "--reports",
+        join(root, "reports"),
+        "--expectations",
+        join(root, "expectations"),
+        "--update-summaries",
+      ]),
+      log: false,
+    });
+
+    expect(code).toBe(0);
+    const readme = readFileSync(join(root, "README.md"), "utf8");
+    expect(readme).toContain("## Python Package Compatibility Matrix");
+    expect(readme).toContain("### ✅ Working (1)");
+    expect(readme).toContain("| `requests` |");
+    expect(readme).toContain(
+      "[full report](reports/1.2.3/abcdef123456/python-packages/packages-matrix.md)",
+    );
+  } finally {
+    delete ADAPTERS[adapterId];
+  }
+});
+
 test("treats zero emitted TestResults as a harness error before writing reports", async () => {
   const root = mkdtempSync(join(tmpdir(), "cli-zero-tests-"));
   const adapterId = "fixture-zero-tests";

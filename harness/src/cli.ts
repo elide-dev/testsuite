@@ -323,9 +323,6 @@ export async function main(o: CliOptions): Promise<number> {
   await Bun.write(join(o.reportsDir, "pass-rate.svg"), renderTopPassRateSvg(latest));
   await Bun.write(join(o.reportsDir, "index.md"), renderTopIndex(latest));
   await Bun.write(join(o.reportsDir, "index.json"), JSON.stringify(index, null, 2));
-  if (o.updateSummaries) {
-    await updateReadmeCompatSummary(join(o.repoRoot, "README.md"), index);
-  }
 
   // Per-version changelog vs the previous run of this workload.
   const prevDir = await findPreviousRunDir(o.reportsDir, wl.id, identity);
@@ -353,10 +350,14 @@ export async function main(o: CliOptions): Promise<number> {
   await Bun.write(join(outDir, "impact.json"), JSON.stringify(impact, null, 2));
   await Bun.write(join(outDir, "impact.md"), renderImpactMd(impact));
 
-  // Suite-specific extras (e.g. Bali's differential view) live beside the generic files.
+  // Suite-specific extras (e.g. Bali's differential view, Python packages matrix) live beside the generic files.
   if (adapter.reports)
     for (const [name, content] of Object.entries(await adapter.reports(ctx, reportableResults)))
       await Bun.write(join(outDir, name), content);
+
+  if (o.updateSummaries) {
+    await updateReadmeCompatSummary(join(o.repoRoot, "README.md"), index, o.reportsDir);
+  }
 
   const green = comparison.regressions.length === 0;
   // Both rates are over the whole selection; skipped/suppressed tests stay in the denominator.

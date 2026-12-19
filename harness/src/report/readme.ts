@@ -1,11 +1,75 @@
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { IndexEntry } from "./index";
 import { latestRunSummariesFromIndex } from "./index";
 
 const START = "<!-- compat-summary:start -->";
 const END = "<!-- compat-summary:end -->";
 const HEADING = "## Compatibility";
+const PYTHON_PACKAGES_WORKLOAD = "python-packages";
+const PYTHON_PACKAGES_MATRIX_FILE = "packages-matrix.md";
 
-export function renderReadmeCompatSummary(index: { runs: IndexEntry[] }): string {
+export interface PythonPackagesMatrixSection {
+  semver: string;
+  digest: string;
+  reportDir: string;
+  markdown: string;
+}
+
+function demoteHeadings(markdown: string): string {
+  let inFence = false;
+  return markdown
+    .trimEnd()
+    .split("\n")
+    .map((line) => {
+      if (/^(`{3,}|~{3,})/.test(line.trimStart())) {
+        inFence = !inFence;
+        return line;
+      }
+      if (inFence) return line;
+      return line.replace(/^(#{1,5}) /, "#$1 ");
+    })
+    .join("\n");
+}
+
+function renderPythonPackagesMatrixSection(matrix: PythonPackagesMatrixSection): string {
+  const demoted = demoteHeadings(matrix.markdown);
+  const relPath = `reports/${matrix.reportDir.replaceAll("\\", "/")}/${PYTHON_PACKAGES_MATRIX_FILE}`;
+  const metaLine = `_Elide \`${matrix.semver}\` (\`${matrix.digest.slice(0, 12)}\`) · [full report](${relPath})_`;
+  const lines = demoted.split("\n");
+  if (lines[0]?.startsWith("## ")) {
+    lines.splice(1, 0, "", metaLine);
+    return lines.join("\n");
+  }
+  return `## Python Package Compatibility Matrix\n\n${metaLine}\n\n${demoted}`;
+}
+
+async function loadLatestPythonPackagesMatrix(
+  index: { runs: IndexEntry[] },
+  reportsDir: string,
+): Promise<PythonPackagesMatrixSection | undefined> {
+  let latest: IndexEntry | undefined;
+  for (const run of index.runs) {
+    if (run.workload !== PYTHON_PACKAGES_WORKLOAD) continue;
+    if (!latest || run.finishedAt > latest.finishedAt) latest = run;
+  }
+  if (!latest) return undefined;
+  const matrixPath = join(reportsDir, latest.reportDir, PYTHON_PACKAGES_MATRIX_FILE);
+  if (!existsSync(matrixPath)) return undefined;
+  const markdown = await Bun.file(matrixPath).text();
+  if (!markdown.trim()) return undefined;
+  return {
+    semver: latest.semver,
+    digest: latest.digest,
+    reportDir: latest.reportDir,
+    markdown,
+  };
+}
+
+export function renderReadmeCompatSummary(
+  index: { runs: IndexEntry[] },
+  pythonPackagesMatrix?: PythonPackagesMatrixSection,
+): string {
   const latest = latestRunSummariesFromIndex(index);
   const newest = index.runs[0]?.finishedAt ?? "unknown";
   const lines = [
@@ -30,13 +94,21 @@ export function renderReadmeCompatSummary(index: { runs: IndexEntry[] }): string
     "_Pass rate_ counts every test in the selection, including skipped/suppressed ones.",
     "_vs expectations_ is the share of tests at or above the checked-in baseline (only regressions count against it).",
   );
+  if (pythonPackagesMatrix) {
+    lines.push("", renderPythonPackagesMatrixSection(pythonPackagesMatrix));
+  }
   lines.push("", END, "");
   return lines.join("\n");
 }
 
-export async function updateReadmeCompatSummary(readmePath: string, index: { runs: IndexEntry[] }): Promise<void> {
+export async function updateReadmeCompatSummary(
+  readmePath: string,
+  index: { runs: IndexEntry[] },
+  reportsDir = join(dirname(readmePath), "reports"),
+): Promise<void> {
   const current = await Bun.file(readmePath).text();
-  const replacement = renderReadmeCompatSummary(index);
+  const pythonPackagesMatrix = await loadLatestPythonPackagesMatrix(index, reportsDir);
+  const replacement = renderReadmeCompatSummary(index, pythonPackagesMatrix);
   const start = current.indexOf(START);
   const end = current.indexOf(END);
   let base = current;
