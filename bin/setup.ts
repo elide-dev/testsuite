@@ -78,6 +78,12 @@ const SUITES: SuiteSetup[] = [
     ],
     filterBlobNone: true,
   },
+  {
+    id: "python-packages",
+    aliases: ["python-packages", "py-packages"],
+    path: "",
+    required: ["manifests/python-packages.toml"],
+  },
 ];
 
 function log(message: string): void {
@@ -123,7 +129,7 @@ function parseArgs(argv: string[]): Options {
           "usage: bun ./bin/setup.ts [--suite id[,id...]] [--skip-install] [--check]",
           "",
           "Prepares Bun dependencies and upstream suite submodules for the compliance runner.",
-          "Known suites: test262, node-api, wpt-wintertc, cpython-core, javac-jtreg",
+          "Known suites: test262, node-api, wpt-wintertc, cpython-core, javac-jtreg, python-packages",
           "",
         ].join("\n"));
         process.exit(0);
@@ -176,6 +182,13 @@ function missingRequiredPaths(suite: SuiteSetup): string[] {
 }
 
 function assertSuiteReady(suite: SuiteSetup): void {
+  if (!suite.path) {
+    const missing = missingRequiredPaths(suite);
+    if (missing.length) {
+      throw new Error(`${suite.id}: missing required path(s): ${missing.join(", ")}`);
+    }
+    return;
+  }
   const checkout = resolve(ROOT, suite.path);
   if (!exists(checkout) || !statSync(checkout).isDirectory()) {
     throw new Error(`${suite.id}: missing checkout at ${suite.path}`);
@@ -193,6 +206,10 @@ function assertSuiteReady(suite: SuiteSetup): void {
 }
 
 async function prepareSuite(suite: SuiteSetup): Promise<void> {
+  if (!suite.path) {
+    assertSuiteReady(suite);
+    return;
+  }
   await run(["git", "submodule", "sync", "--recursive", "--", suite.path], `syncing submodule metadata for ${suite.id}`);
   const updateArgs = [
     "git",

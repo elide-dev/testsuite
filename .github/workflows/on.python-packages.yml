@@ -1,0 +1,277 @@
+name: "Python Packages Matrix"
+
+"on":
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Runner pool JSON array"
+        required: false
+        default: '["self-hosted","linux"]'
+        type: string
+      elide_ref:
+        description: "Elide container tag or full image ref"
+        required: false
+        default: "nightly"
+        type: string
+      include:
+        description: "Optional manifest glob (e.g. tier1-pure-and-web/*)"
+        required: false
+        default: ""
+        type: string
+      filter:
+        description: "Optional package filter (e.g. numpy)"
+        required: false
+        default: ""
+        type: string
+      ratchet:
+        description: "Regenerate expectations/python-packages.ratchet.toml from this run"
+        required: false
+        default: false
+        type: boolean
+      apply_updates:
+        description: "Commit generated reports (and ratchet when enabled) to update_branch and open a PR"
+        required: false
+        default: false
+        type: boolean
+      update_branch:
+        description: "Branch receiving committed reports"
+        required: false
+        default: "sync/python-packages"
+        type: string
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  CI: "true"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "python-packages-matrix"
+  cancel-in-progress: false
+
+jobs:
+  matrix:
+    name: "Python Packages"
+    runs-on: ${{ fromJSON(inputs.runner || '["self-hosted","linux"]') }}
+    timeout-minutes: 720
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      ELIDE_REF_INPUT: ${{ inputs.elide_ref || 'nightly' }}
+      INCLUDE_GLOB: ${{ inputs.include || '' }}
+      FILTER_PATTERN: ${{ inputs.filter || '' }}
+      RATCHET: ${{ inputs.ratchet || false }}
+      APPLY_UPDATES: ${{ inputs.apply_updates || false }}
+      UPDATE_BRANCH: ${{ inputs.update_branch || 'sync/python-packages' }}
+      CONTAINER_NAME: py-pkgs-${{ github.run_id }}-${{ github.run_attempt }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: "Setup: Harden Runner"
+        uses: step-security/harden-runner@9af89fc71515a100421586dfdb3dc9c984fbf411 # v2.19.4
+        with:
+          disable-sudo: true
+          egress-policy: audit
+
+      - name: "Validate: Inputs"
+        id: validate
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$APPLY_UPDATES" == "true" ]]; then
+            if [[ "$UPDATE_BRANCH" != sync/* ]]; then
+              echo "::error::update_branch must start with 'sync/' (got '${UPDATE_BRANCH}')"
+              exit 1
+            fi
+            if [[ "$UPDATE_BRANCH" == "main" || "$UPDATE_BRANCH" == "$GITHUB_REF_NAME" ]]; then
+              echo "::error::update_branch must not target '${UPDATE_BRANCH}'"
+              exit 1
+            fi
+            if [[ ! "$UPDATE_BRANCH" =~ ^sync/[a-zA-Z0-9._/-]+$ ]] || [[ "$UPDATE_BRANCH" == *..* ]]; then
+              echo "::error::update_branch contains invalid characters: '${UPDATE_BRANCH}'"
+              exit 1
+            fi
+            if [[ -n "$INCLUDE_GLOB" || -n "$FILTER_PATTERN" ]]; then
+              echo "::error::apply_updates=true cannot be combined with include or filter (would overwrite full-suite reports/README)"
+              exit 1
+            fi
+          fi
+          if [[ "$RATCHET" == "true" ]] && [[ -n "$INCLUDE_GLOB" || -n "$FILTER_PATTERN" ]]; then
+            echo "::error::ratchet=true cannot be combined with include or filter (would overwrite full-suite ratchet)"
+            exit 1
+          fi
+
+      - name: "Setup: Checkout"
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+          submodules: false
+          clean: true
+          persist-credentials: ${{ inputs.apply_updates == true }}
+
+      - name: "Build: Python Packages Image"
+        id: image
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$ELIDE_REF_INPUT" == */* || "$ELIDE_REF_INPUT" == *@* ]]; then
+            full_ref="$ELIDE_REF_INPUT"
+          else
+            full_ref="ghcr.io/elide-dev/elide:${ELIDE_REF_INPUT}"
+          fi
+          docker pull "$full_ref"
+          repo_digest="$(docker inspect --format '{{index .RepoDigests 0}}' "$full_ref")"
+          if [[ -z "$repo_digest" || "$repo_digest" != *@sha256:* ]]; then
+            echo "::error::Could not resolve RepoDigest for ${full_ref} (got '${repo_digest}')"
+            exit 1
+          fi
+          digest="${repo_digest##*@sha256:}"
+          image_tag="elide-python-packages:${digest:0:12}"
+          echo "Building ${image_tag} from ${repo_digest} (with Elide Python build kit)..."
+          docker build \
+            -f docker/python-packages.Dockerfile \
+            --build-arg "ELIDE_REF=${repo_digest}" \
+            -t "$image_tag" \
+            .
+          echo "image=${image_tag}" >> "$GITHUB_OUTPUT"
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+
+      - name: "Preflight: Elide & Python Build Kit"
+        shell: bash
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: |
+          set -euo pipefail
+          mkdir -p .harness
+          docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}/.harness:/work/.harness" -e HOME=/work/.harness --entrypoint /opt/elide/bin/elide "$IMAGE" --version
+          docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}/.harness:/work/.harness" -e HOME=/work/.harness --entrypoint /opt/elide/bin/elide "$IMAGE" python -c "import sys; print('Python', sys.version)"
+          docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}/.harness:/work/.harness" -e HOME=/work/.harness --entrypoint /opt/elide/bin/elide "$IMAGE" uv --version
+          docker run --rm --user "$(id -u):$(id -g)" --entrypoint /bin/sh "$IMAGE" -c '
+            set -eu
+            test -x /opt/elide/lib/llvm/toolchain/libexec/tools/cc
+            test -x /opt/elide/lib/llvm/toolchain/rust/bin/cargo
+            for tool in gcc g++ cc clang python3; do
+              if [ -e "/usr/bin/$tool" ] || [ -e "/bin/$tool" ]; then
+                echo "Unexpected host tool in image: $tool" >&2
+                exit 1
+              fi
+            done
+          '
+
+      - name: "Run: Python Packages Matrix"
+        shell: bash
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          set -euo pipefail
+          mkdir -p .harness reports
+          exp_mode="ro"
+          [[ "$RATCHET" == "true" ]] && exp_mode="rw"
+          readme_mode="ro"
+          [[ "$APPLY_UPDATES" == "true" ]] && readme_mode="rw"
+
+          touch "${RUNNER_TEMP}/py-pkgs-run-start"
+
+          args=(
+            docker run --rm --init
+            --name "$CONTAINER_NAME"
+            --memory 16g
+            --memory-swap 16g
+            --user "$(id -u):$(id -g)"
+            -e HOME=/work/.harness
+            -v "${PWD}/manifests:/work/manifests:ro"
+            -v "${PWD}/expectations:/work/expectations:${exp_mode}"
+            -v "${PWD}/reports:/work/reports"
+            -v "${PWD}/.harness:/work/.harness"
+            -v "${PWD}/README.md:/work/README.md:${readme_mode}"
+            -v "${PWD}/registry.toml:/work/registry.toml:ro"
+            "$IMAGE"
+            run python-packages
+            --registry /work/registry.toml
+            --repo-root /work
+            --elide-path /opt/elide/bin/elide
+            --digest "$DIGEST"
+            --reports /work/reports
+            --expectations /work/expectations
+            --threads 1
+            --log
+          )
+          [[ -n "$INCLUDE_GLOB" ]] && args+=(--include "$INCLUDE_GLOB")
+          [[ -n "$FILTER_PATTERN" ]] && args+=(--filter "$FILTER_PATTERN")
+          [[ "$RATCHET" == "true" ]] && args+=(--ratchet)
+          [[ "$APPLY_UPDATES" == "true" ]] && args+=(--update-summaries)
+
+          "${args[@]}"
+
+      - name: "Cleanup: Matrix Container"
+        if: always()
+        shell: bash
+        run: |
+          docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
+
+      - name: "Summary: Publish Matrix Table"
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          matrix_md=""
+          if [[ -f "${RUNNER_TEMP}/py-pkgs-run-start" ]]; then
+            matrix_md="$(find reports -path '*/python-packages/packages-matrix.md' -type f -newer "${RUNNER_TEMP}/py-pkgs-run-start" -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n 1 | cut -d' ' -f2- || true)"
+          fi
+          if [[ -n "$matrix_md" && -f "$matrix_md" ]]; then
+            cat "$matrix_md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Python packages matrix did not produce packages-matrix.md. See job logs." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: "Upload: Reports"
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: python-packages-reports
+          path: |
+            reports/**
+            expectations/python-packages.ratchet.toml
+            README.md
+          if-no-files-found: ignore
+
+      - name: "Update: Commit Generated Reports"
+        if: ${{ always() && steps.validate.outcome == 'success' && env.APPLY_UPDATES == 'true' }}
+        id: update
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "elide-ci"
+          git config user.email "ci@elide.dev"
+          git add reports README.md
+          [[ -f expectations/python-packages.ratchet.toml ]] && git add expectations/python-packages.ratchet.toml
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No generated changes to commit."
+            exit 0
+          fi
+          branch="${UPDATE_BRANCH:-sync/python-packages}"
+          git checkout -B "$branch"
+          git commit -m "ci: update python-packages compatibility matrix"
+          git push --force-with-lease origin "$branch"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+
+      - name: "Update: Open Pull Request"
+        if: ${{ always() && env.APPLY_UPDATES == 'true' && steps.update.outputs.changed == 'true' }}
+        shell: bash
+        env:
+          BRANCH: ${{ steps.update.outputs.branch }}
+        run: |
+          set -euo pipefail
+          title="ci: update python-packages compatibility matrix"
+          body="Automated python-packages compatibility matrix update from ${GITHUB_WORKFLOW} run ${GITHUB_RUN_ID}."
+          existing="$(gh pr list --head "$BRANCH" --state open --json url --jq '.[0].url // ""')"
+          if [[ -n "$existing" ]]; then
+            gh pr edit "$existing" --title "$title" --body "$body"
+            echo "Updated PR: $existing"
+          else
+            gh pr create --base "${GITHUB_REF_NAME:-main}" --head "$BRANCH" --title "$title" --body "$body"
+          fi

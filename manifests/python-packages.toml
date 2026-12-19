@@ -1,0 +1,295 @@
+# Python ecosystem package compatibility matrix for Elide (`elide uv install` + `elide python`).
+# Packages are grouped from simplest (pure-Python / light transitive native deps) to heaviest
+# (scientific C/C++/Rust/Fortran and deep-learning runtimes).
+
+[[package]]
+name = "pypika"
+group = "tier1-pure-and-web"
+import = "pypika"
+smoke = "from pypika import Query, Table; q = Query.from_(Table('users')).select('id'); assert 'SELECT' in str(q)"
+
+[[package]]
+name = "sqlglot"
+group = "tier1-pure-and-web"
+import = "sqlglot"
+smoke = "import sqlglot; assert 'SELECT' in sqlglot.transpile('select 1', read='duckdb', write='postgres')[0].upper()"
+
+[[package]]
+name = "requests"
+group = "tier1-pure-and-web"
+import = "requests"
+smoke = "import requests; assert hasattr(requests, 'Session')"
+
+[[package]]
+name = "httpx"
+group = "tier1-pure-and-web"
+import = "httpx"
+smoke = "import httpx; r = httpx.Request('GET', 'https://example.com'); assert r.url.host == 'example.com'"
+
+[[package]]
+name = "flask"
+group = "tier1-pure-and-web"
+import = "flask"
+smoke = "import flask; app = flask.Flask(__name__); assert app.name == __name__"
+
+[[package]]
+name = "gunicorn"
+group = "tier1-pure-and-web"
+import = "gunicorn"
+smoke = "import gunicorn; from gunicorn.config import Config; assert Config().workers >= 1"
+
+[[package]]
+name = "pytest"
+group = "tier1-pure-and-web"
+import = "pytest"
+smoke = "import pytest; assert hasattr(pytest, 'raises')"
+
+[[package]]
+name = "pytest-cov"
+group = "tier1-pure-and-web"
+import = "pytest_cov"
+smoke = "import pytest_cov; assert pytest_cov is not None"
+
+[[package]]
+name = "boto3"
+group = "tier1-pure-and-web"
+import = "boto3"
+smoke = "import boto3; s = boto3.session.Session(region_name='us-east-1'); assert s.region_name == 'us-east-1'"
+
+[[package]]
+name = "netflix-spectator-py"
+group = "tier1-pure-and-web"
+import = "spectator"
+smoke = "import spectator; r = spectator.Registry(); r.counter('test').increment(); assert r is not None"
+
+[[package]]
+name = "rq"
+group = "tier1-pure-and-web"
+import = "rq"
+smoke = "import rq; assert hasattr(rq, 'Queue')"
+
+[[package]]
+name = "celery"
+group = "tier1-pure-and-web"
+import = "celery"
+smoke = "import celery; app = celery.Celery('test'); assert app.main == 'test'"
+
+[[package]]
+name = "plotly"
+group = "tier1-pure-and-web"
+import = "plotly"
+smoke = "import plotly.graph_objects as go; fig = go.Figure(data=[go.Bar(y=[1, 2, 3])]); assert len(fig.data) == 1"
+
+[[package]]
+name = "metaflow"
+group = "tier1-pure-and-web"
+import = "metaflow"
+smoke = "import metaflow; assert hasattr(metaflow, 'FlowSpec')"
+
+[[package]]
+name = "papermill"
+group = "tier1-pure-and-web"
+import = "papermill"
+smoke = "import papermill; assert hasattr(papermill, 'execute_notebook')"
+
+[[package]]
+name = "scrapbook"
+group = "tier1-pure-and-web"
+import = "scrapbook"
+smoke = "import scrapbook; assert hasattr(scrapbook, 'glue')"
+
+[[package]]
+name = "alembic"
+group = "tier1-pure-and-web"
+import = "alembic"
+smoke = "import alembic; from alembic.config import Config; assert Config() is not None"
+
+[[package]]
+name = "flask-restplus"
+group = "tier1-pure-and-web"
+import = "flask_restplus"
+smoke = "import flask_restplus; assert flask_restplus is not None"
+
+[[package]]
+name = "pydantic"
+group = "tier2-core-native"
+import = "pydantic"
+native = true
+native_dist = "pydantic-core"
+smoke = "from pydantic import BaseModel\nclass M(BaseModel):\n    x: int\nassert M(x='42').x == 42"
+
+[[package]]
+name = "fastapi"
+group = "tier2-core-native"
+import = "fastapi"
+native = true
+native_dist = "pydantic-core"
+smoke = "from fastapi import FastAPI; app = FastAPI(); assert app.title == 'FastAPI'"
+
+[[package]]
+name = "sqlalchemy"
+group = "tier2-core-native"
+import = "sqlalchemy"
+smoke = "import sqlalchemy as sa; e = sa.create_engine('sqlite:///:memory:'); c = e.connect(); assert c.execute(sa.text('select 1')).scalar() == 1"
+
+[[package]]
+name = "psycopg"
+group = "tier2-core-native"
+import = "psycopg"
+smoke = "import psycopg; assert hasattr(psycopg, 'connect')"
+
+[[package]]
+name = "numpy"
+group = "tier2-core-native"
+import = "numpy"
+native = true
+smoke = "import numpy as np; assert int(np.array([1, 2, 3]).sum()) == 6"
+
+[[package]]
+name = "pandas"
+group = "tier2-core-native"
+import = "pandas"
+native = true
+smoke = "import pandas as pd; df = pd.DataFrame({'a': [1, 2, 3]}); assert int(df['a'].sum()) == 6"
+
+[[package]]
+name = "matplotlib"
+group = "tier2-core-native"
+import = "matplotlib"
+native = true
+smoke = "import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt; fig, ax = plt.subplots(); ax.plot([1, 2], [3, 4]); plt.close(fig)"
+
+[[package]]
+name = "mypy"
+group = "tier2-core-native"
+import = "mypy"
+smoke = "import mypy; import mypy.version; assert bool(mypy.version.__version__)"
+
+[[package]]
+name = "ruff"
+group = "tier2-core-native"
+import = "ruff"
+smoke = "import ruff; assert ruff is not None"
+
+[[package]]
+name = "scipy"
+group = "tier3-scientific-ml"
+import = "scipy"
+native = true
+smoke = "import scipy.linalg as la; import numpy as np; assert abs(la.det(np.eye(3)) - 1.0) < 1e-9"
+
+[[package]]
+name = "scikit-learn"
+group = "tier3-scientific-ml"
+import = "sklearn"
+native = true
+smoke = "from sklearn.linear_model import LinearRegression; import numpy as np; m = LinearRegression().fit(np.array([[1], [2]]), [2, 4]); assert round(float(m.predict([[3]])[0]), 4) == 6.0"
+
+[[package]]
+name = "scikit-image"
+group = "tier3-scientific-ml"
+import = "skimage"
+native = true
+smoke = "import skimage; import skimage.filters; assert skimage.__version__"
+
+[[package]]
+name = "polars"
+group = "tier3-scientific-ml"
+import = "polars"
+native = true
+smoke = "import polars as pl; df = pl.DataFrame({'a': [1, 2, 3]}); assert df['a'].sum() == 6"
+
+[[package]]
+name = "pyarrow"
+group = "tier3-scientific-ml"
+import = "pyarrow"
+native = true
+smoke = "import pyarrow as pa; arr = pa.array([1, 2, 3]); assert len(arr) == 3"
+
+[[package]]
+name = "h5py"
+group = "tier3-scientific-ml"
+import = "h5py"
+native = true
+smoke = "import h5py; assert h5py.__version__"
+
+[[package]]
+name = "ruptures"
+group = "tier3-scientific-ml"
+import = "ruptures"
+native = true
+smoke = "import ruptures as rpt; import numpy as np; algo = rpt.Pelt(model='rbf').fit(np.array([0.0]*10 + [5.0]*10)); assert len(algo.predict(pen=1)) >= 1"
+
+[[package]]
+name = "lightgbm"
+group = "tier3-scientific-ml"
+import = "lightgbm"
+native = true
+smoke = "import lightgbm as lgb; assert lgb.__version__"
+
+[[package]]
+name = "xgboost"
+group = "tier3-scientific-ml"
+import = "xgboost"
+native = true
+smoke = "import xgboost as xgb; assert xgb.__version__"
+
+[[package]]
+name = "cvxpy"
+group = "tier3-scientific-ml"
+import = "cvxpy"
+native = true
+smoke = "import cvxpy as cp; x = cp.Variable(); p = cp.Problem(cp.Minimize((x - 2)**2)); p.solve(); assert abs(x.value - 2.0) < 1e-3"
+
+[[package]]
+name = "transformers"
+group = "tier3-scientific-ml"
+import = "transformers"
+smoke = "import transformers; assert transformers.__version__"
+
+[[package]]
+name = "torch"
+group = "tier4-heavy-ml-and-runtime"
+import = "torch"
+native = true
+smoke = "import torch; assert int(torch.tensor([1, 2, 3]).sum()) == 6"
+
+[[package]]
+name = "tensorflow"
+group = "tier4-heavy-ml-and-runtime"
+import = "tensorflow"
+native = true
+smoke = "import tensorflow as tf; assert int(tf.reduce_sum(tf.constant([1, 2, 3])).numpy()) == 6"
+
+[[package]]
+name = "keras"
+group = "tier4-heavy-ml-and-runtime"
+import = "keras"
+smoke = "import keras; assert keras.__version__"
+
+[[package]]
+name = "ray"
+group = "tier4-heavy-ml-and-runtime"
+import = "ray"
+native = true
+smoke = "import ray; assert ray.__version__"
+
+[[package]]
+name = "vllm"
+group = "tier4-heavy-ml-and-runtime"
+import = "vllm"
+native = true
+smoke = "import vllm; assert vllm.__version__"
+
+[[package]]
+name = "verl"
+group = "tier4-heavy-ml-and-runtime"
+import = "verl"
+smoke = "import verl; assert verl is not None"
+
+[[package]]
+name = "rpy2"
+group = "tier4-heavy-ml-and-runtime"
+import = "rpy2"
+native = true
+smoke = "import rpy2; assert rpy2.__version__"

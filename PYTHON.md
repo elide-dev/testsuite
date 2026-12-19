@@ -53,10 +53,27 @@ materializes reliable case counts after importing and running each module, and
 some modules dynamically skip, generate, or expand tests based on platform,
 optional extension modules, locale, filesystem, process, and network support.
 
+## Python Packages Matrix (`python-packages`)
+
+Validates real-world third-party Python packages (`manifests/python-packages.toml`, 45 packages across 4 tiers: `tier1-pure-and-web`, `tier2-core-native`, `tier3-scientific-ml`, `tier4-heavy-ml-and-runtime`) by installing each package into a clean project with `elide uv install` (under `ELIDE_PYTHON_NATIVE_BUILDS=1`) and running a minimal `elide python -c` smoke test.
+
+Run locally against a staged Elide build with the Python build kit:
+
+```bash
+bun run --cwd harness src/cli.ts run python-packages --elide-path /path/to/elide --log
+# Narrow to one tier or package:
+bun run --cwd harness src/cli.ts run python-packages --include "tier1-pure-and-web/*" --elide-path /path/to/elide --log
+bun run --cwd harness src/cli.ts run python-packages --filter numpy --elide-path /path/to/elide --log
+```
+
+Notes:
+- Package versions are intentionally unpinned for now to track current PyPI compatibility; `ELIDE_PYTHON_NATIVE_BUILDS=1` expects Elide's bundled toolchain/build kit (and `SDKROOT` on macOS).
+- CI workflow: `.github/workflows/on.python-packages.yml` builds `docker/python-packages.Dockerfile` (Elide + Elide's bundled Python build kit only — no external apt compilers or headers), runs via manual `workflow_dispatch`, and publishes `packages-matrix.md` to the job summary and artifacts.
+- Some packages depend on external system libraries/runtimes (`psycopg` → `libpq`, `h5py` → `hdf5`, `rpy2` → `R`) or are abandoned upstream (`flask-restplus` on modern Werkzeug).
+
 ## Future Python Suites
 
 - [ ] PyPy compatibility tests or selected PyPy runtime regressions.
-- [ ] Popular pure-Python package test suites for standard-library integration
-  pressure, selected only when they are stable and deterministic.
+- [x] Python ecosystem package matrix (`python-packages`, `manifests/python-packages.toml`): 45 packages across 4 tiers (`tier1-pure-and-web`, `tier2-core-native`, `tier3-scientific-ml`, `tier4-heavy-ml-and-runtime`) validating `elide uv install` (with `ELIDE_PYTHON_NATIVE_BUILDS=1`) and `elide python` smoke tests.
 - [ ] Packaging/import ecosystem tests, such as focused `pip`, `packaging`, or
   `importlib_metadata` slices, once process and filesystem behavior is ready.

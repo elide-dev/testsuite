@@ -99,7 +99,7 @@ export function parseArgs(argv: string[]): CliOptions {
 }
 
 // Registry settings that bound how long a test, case or shard may run.
-const TIMEOUT_SETTINGS = ["timeoutMs", "caseTimeoutMs"];
+const TIMEOUT_SETTINGS = ["timeoutMs", "caseTimeoutMs", "installTimeoutMs", "importTimeoutMs"];
 
 const DB_PATH = resolve(REPO_ROOT, ".harness/results.sqlite");
 

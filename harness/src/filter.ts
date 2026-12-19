@@ -14,7 +14,8 @@
 //   wpt-wintertc  suite-relative file path        encoding/encodeInto.any.js
 //   javac-jtreg   langtools-relative test path    tools/javac/T6411379.java
 //   jdk-jtreg     test/jdk-relative test path     java/util/Date/Bug4326.java
-//   cpython-core  module name AND case id         test_time / test_ast.test_ast.AST_Tests.test_dump
+//   cpython-core     module name AND case id         test_time / test_ast.test_ast.AST_Tests.test_dump
+//   python-packages  tier/package id AND name        tier2-core-native/numpy / numpy
 import picomatch from "picomatch";
 
 export interface TestFilter {

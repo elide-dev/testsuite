@@ -80,3 +80,17 @@ path = ""
 
   [workload.settings]
   manifest = "manifests/bali-jdk.json"
+
+[[workload]]
+id = "python-packages"
+kind = "test"
+adapter = "python-packages"
+path = ""
+
+  [workload.settings]
+  manifest = "manifests/python-packages.toml"
+  installTimeoutMs = 1200000
+  importTimeoutMs = 120000
+  maxShards = 1
+  nativeBuilds = true
+  isolateCache = false
