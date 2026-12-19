@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import type { IndexEntry } from "./index";
-import { latestRunSummariesFromIndex } from "./index";
+import { latestRunSummariesFromIndex, SUMMARY_MUTED_WORKLOADS } from "./index";
 
 const START = "<!-- compat-summary:start -->";
 const END = "<!-- compat-summary:end -->";
@@ -13,28 +13,39 @@ export interface PythonPackagesMatrixSection {
   semver: string;
   digest: string;
   reportDir: string;
+  reportLink?: string;
   markdown: string;
 }
 
 function demoteHeadings(markdown: string): string {
-  let inFence = false;
+  let openFence: { char: string; len: number } | undefined;
   return markdown
     .trimEnd()
     .split("\n")
     .map((line) => {
-      if (/^(`{3,}|~{3,})/.test(line.trimStart())) {
-        inFence = !inFence;
-        return line;
+      const trimmed = line.trimStart();
+      if (!openFence) {
+        const openMatch = /^(`{3,}|~{3,})/.exec(trimmed);
+        if (openMatch) {
+          openFence = { char: openMatch[1]![0]!, len: openMatch[1]!.length };
+          return line;
+        }
+        return line.replace(/^(#{1,5}) /, "#$1 ");
       }
-      if (inFence) return line;
-      return line.replace(/^(#{1,5}) /, "#$1 ");
+      const closeMatch = /^(`{3,}|~{3,})\s*$/.exec(trimmed);
+      if (closeMatch && closeMatch[1]![0] === openFence.char && closeMatch[1]!.length >= openFence.len) {
+        openFence = undefined;
+      }
+      return line;
     })
     .join("\n");
 }
 
 function renderPythonPackagesMatrixSection(matrix: PythonPackagesMatrixSection): string {
   const demoted = demoteHeadings(matrix.markdown);
-  const relPath = `reports/${matrix.reportDir.replaceAll("\\", "/")}/${PYTHON_PACKAGES_MATRIX_FILE}`;
+  const relPath = (
+    matrix.reportLink ?? `reports/${matrix.reportDir}/${PYTHON_PACKAGES_MATRIX_FILE}`
+  ).replaceAll("\\", "/");
   const metaLine = `_Elide \`${matrix.semver}\` (\`${matrix.digest.slice(0, 12)}\`) · [full report](${relPath})_`;
   const lines = demoted.split("\n");
   if (lines[0]?.startsWith("## ")) {
@@ -47,7 +58,9 @@ function renderPythonPackagesMatrixSection(matrix: PythonPackagesMatrixSection):
 async function loadLatestPythonPackagesMatrix(
   index: { runs: IndexEntry[] },
   reportsDir: string,
+  readmeDir: string,
 ): Promise<PythonPackagesMatrixSection | undefined> {
+  if (SUMMARY_MUTED_WORKLOADS.has(PYTHON_PACKAGES_WORKLOAD)) return undefined;
   let latest: IndexEntry | undefined;
   for (const run of index.runs) {
     if (run.workload !== PYTHON_PACKAGES_WORKLOAD) continue;
@@ -62,6 +75,7 @@ async function loadLatestPythonPackagesMatrix(
     semver: latest.semver,
     digest: latest.digest,
     reportDir: latest.reportDir,
+    reportLink: relative(readmeDir, matrixPath).replaceAll("\\", "/"),
     markdown,
   };
 }
@@ -107,7 +121,7 @@ export async function updateReadmeCompatSummary(
   reportsDir = join(dirname(readmePath), "reports"),
 ): Promise<void> {
   const current = await Bun.file(readmePath).text();
-  const pythonPackagesMatrix = await loadLatestPythonPackagesMatrix(index, reportsDir);
+  const pythonPackagesMatrix = await loadLatestPythonPackagesMatrix(index, reportsDir, dirname(readmePath));
   const replacement = renderReadmeCompatSummary(index, pythonPackagesMatrix);
   const start = current.indexOf(START);
   const end = current.indexOf(END);
