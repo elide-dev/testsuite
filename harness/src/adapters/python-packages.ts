@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import picomatch from "picomatch";
 import { parse } from "smol-toml";
 import type { Adapter, AdapterContext } from "./types";
@@ -32,7 +32,9 @@ export interface PythonPackagesSettings {
 
 const DEFAULT_INSTALL_TIMEOUT_MS = 20 * 60_000;
 const DEFAULT_IMPORT_TIMEOUT_MS = 2 * 60_000;
-const PYTHON_NOT_INSTALLED_RE = /Python support is not installed/;
+const PYTHON_NOT_INSTALLED_RE = /Python (?:support|tooling) is not installed/;
+const BUILT_LINE_RE = /^\s+Built ([^\s=@]+)/;
+const MAX_TAIL_LINES = 400;
 
 export function normalizePackageName(name: string): string {
   return name.replace(/[-_.]+/g, "-").toLowerCase();
@@ -99,8 +101,9 @@ export function selectPythonPackages(
 
 export function parseBuiltPackages(output: string): string[] {
   const built = new Set<string>();
-  for (const match of output.matchAll(/^\s+Built ([^\s=@]+)/gm)) {
-    if (match[1]) built.add(normalizePackageName(match[1]));
+  for (const line of output.split(/\r?\n/)) {
+    const match = BUILT_LINE_RE.exec(line);
+    if (match?.[1]) built.add(normalizePackageName(match[1]));
   }
   return [...built];
 }
@@ -115,12 +118,30 @@ export function findInstalledNativeModules(sitePackagesDir: string): string[] {
     const record = readFileSync(recordPath, "utf8");
     for (const line of record.split(/\r?\n/)) {
       const file = line.split(",")[0];
-      if (file && /\.(?:so|dylib|pyd)$/.test(file)) {
+      if (file && /\.(?:so(?:\.\d+)*|dylib|pyd)$/.test(file)) {
         nativeFiles.push(file);
       }
     }
   }
   return nativeFiles;
+}
+
+export function findMissingPythonBuildKit(elidePath: string): string | null {
+  let resolved = elidePath;
+  try {
+    resolved = realpathSync(elidePath);
+  } catch {
+    return null;
+  }
+  const binDir = dirname(resolved);
+  for (const root of [dirname(binDir), binDir]) {
+    const toolchainDir = join(root, "lib", "llvm", "toolchain");
+    if (existsSync(toolchainDir)) {
+      const kitCc = join(toolchainDir, "libexec", "tools", "cc");
+      return existsSync(kitCc) ? null : kitCc;
+    }
+  }
+  return null;
 }
 
 export function summarizeFailure(stage: "install" | "import" | "verify", exitCode: number, output: string): string {
@@ -202,9 +223,6 @@ function buildIsolatedEnv(homeDir: string, cacheDir: string, nativeBuilds: boole
   }
   return env;
 }
-
-const BUILT_LINE_RE = /^\s+Built ([^\s=@]+)/;
-const MAX_TAIL_LINES = 400;
 
 export async function runPackageCheck(
   elidePath: string,
@@ -459,16 +477,37 @@ export const pythonPackagesAdapter: Adapter = {
     mkdirSync(ctx.workspacePath, { recursive: true });
 
     try {
-      // Preflight Python support under the same isolated environment used for package builds so a
-      // non-Python or misconfigured Elide fails fast instead of failing N packages.
-      const probe = await runProcess([ctx.elidePath, "python", "-c", "import sys; print(sys.version)"], {
+      if (settings.nativeBuilds) {
+        const missingKitCc = findMissingPythonBuildKit(ctx.elidePath);
+        if (missingKitCc) {
+          throw new Error(
+            `Elide at ${ctx.elidePath} does not have the Python build kit staged (missing ${missingKitCc}); use docker/python-packages.Dockerfile or bin/stage-python-build-kit.ts, or set nativeBuilds = false`,
+          );
+        }
+      }
+
+      // Preflight Python + uv tooling under the same isolated environment used for package builds
+      // so a non-Python or misconfigured Elide fails fast instead of failing N packages.
+      const probeEnv = buildIsolatedEnv(probeHome, sharedCacheDir, settings.nativeBuilds);
+      const pythonProbe = await runProcess([ctx.elidePath, "python", "-c", "import sys; print(sys.version)"], {
         cwd: ctx.workspacePath,
-        env: buildIsolatedEnv(probeHome, sharedCacheDir, settings.nativeBuilds),
+        env: probeEnv,
         timeoutMs: 30_000,
       });
-      if (probe.exitCode !== 0 || PYTHON_NOT_INSTALLED_RE.test(probe.stdout + probe.stderr)) {
+      if (pythonProbe.exitCode !== 0 || PYTHON_NOT_INSTALLED_RE.test(pythonProbe.stdout + pythonProbe.stderr)) {
         throw new Error(
-          `Elide Python preflight failed (exit ${probe.exitCode}): ${(probe.stderr || probe.stdout).trim()}`,
+          `Elide Python preflight failed (exit ${pythonProbe.exitCode}): ${(pythonProbe.stderr || pythonProbe.stdout).trim()}`,
+        );
+      }
+
+      const uvProbe = await runProcess([ctx.elidePath, "uv", "--version"], {
+        cwd: ctx.workspacePath,
+        env: probeEnv,
+        timeoutMs: 30_000,
+      });
+      if (uvProbe.exitCode !== 0 || PYTHON_NOT_INSTALLED_RE.test(uvProbe.stdout + uvProbe.stderr)) {
+        throw new Error(
+          `Elide uv preflight failed (exit ${uvProbe.exitCode}): ${(uvProbe.stderr || uvProbe.stdout).trim()}`,
         );
       }
 

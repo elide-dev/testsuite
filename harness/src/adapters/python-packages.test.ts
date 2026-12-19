@@ -1,9 +1,10 @@
 import { test, expect } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   findInstalledNativeModules,
+  findMissingPythonBuildKit,
   loadPythonPackagesManifest,
   parseBuiltPackages,
   pythonPackagesAdapter,
@@ -68,16 +69,26 @@ test("summarizeFailure extracts concise actionable error lines", () => {
   expect(summarizeFailure("import", 1, chained)).toBe("[import] ImportError: final root cause");
 });
 
-test("findInstalledNativeModules finds .so and .dylib entries in dist-info RECORD", () => {
+test("findInstalledNativeModules finds .so, versioned .so.N, and .dylib entries in dist-info RECORD", () => {
   const dir = mkdtempSync(join(tmpdir(), "py-pkgs-native-"));
   try {
     const info = join(dir, "demo-1.0.dist-info");
     mkdirSync(info, { recursive: true });
     writeFileSync(
       join(info, "RECORD"),
-      "demo/__init__.py,sha256=abc,10\ndemo/_ext.graalpy313-darwin.so,sha256=def,99\n",
+      [
+        "demo/__init__.py,sha256=abc,10",
+        "demo/_ext.graalpy313-darwin.so,sha256=def,99",
+        "demo.libs/libfoo.so.1.2,sha256=ghi,42",
+        "demo/libbar.dylib,sha256=jkl,55",
+        "",
+      ].join("\n"),
     );
-    expect(findInstalledNativeModules(dir)).toEqual(["demo/_ext.graalpy313-darwin.so"]);
+    expect(findInstalledNativeModules(dir)).toEqual([
+      "demo/_ext.graalpy313-darwin.so",
+      "demo.libs/libfoo.so.1.2",
+      "demo/libbar.dylib",
+    ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -119,6 +130,8 @@ import = "skipped_pkg"
     writeFileSync(
       fakeElide,
       `#!/bin/sh
+# Every invocation must strip host compiler vars like CC.
+[ -z "\${CC:-}" ] || exit 8
 if [ "$1" = "python" ]; then
   case "$3" in
     *"sys.version"*)
@@ -128,6 +141,11 @@ if [ "$1" = "python" ]; then
     *"bad_import"*) echo "ImportError: missing symbol" >&2; exit 1 ;;
     *) exit 0 ;;
   esac
+fi
+if [ "$1" = "uv" ] && [ "$2" = "--version" ]; then
+  [ "$ELIDE_PYTHON_NATIVE_BUILDS" = "1" ] || exit 9
+  echo "uv 0.9.0"
+  exit 0
 fi
 if [ "$1" = "uv" ] && [ "$2" = "install" ]; then
   pkg="$3"
@@ -161,9 +179,16 @@ exit 2
     };
     mkdirSync(ctx.workspacePath, { recursive: true });
 
+    const prevCc = process.env.CC;
+    process.env.CC = "host-cc-leak";
     const results: TestResult[] = [];
-    for await (const r of pythonPackagesAdapter.run(ctx)) {
-      if (r.kind === "test") results.push(r);
+    try {
+      for await (const r of pythonPackagesAdapter.run(ctx)) {
+        if (r.kind === "test") results.push(r);
+      }
+    } finally {
+      if (prevCc === undefined) delete process.env.CC;
+      else process.env.CC = prevCc;
     }
     const byId = new Map(results.map((r) => [r.id, r]));
     expect(byId.get("tier1/skipped-pkg")?.status).toBe("skip");
@@ -178,6 +203,77 @@ exit 2
     const reports = await pythonPackagesAdapter.reports!(ctx, results);
     expect(reports["packages-matrix.md"]).toContain("| `good-pkg` | tier1 | pass | yes | 1 |");
     expect(reports["packages-matrix.md"]).toContain("| `bad-import` | tier1 | fail |");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("preflight fails fast when uv tooling or Python build kit is missing", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "py-pkgs-preflight-"));
+  try {
+    const manifestPath = join(dir, "manifest.toml");
+    writeFileSync(
+      manifestPath,
+      `
+[[package]]
+name = "demo"
+group = "tier1"
+import = "demo"
+`,
+    );
+
+    const elideRoot = join(dir, "elide");
+    const binDir = join(elideRoot, "bin");
+    const toolchainBin = join(elideRoot, "lib", "llvm", "toolchain", "bin");
+    mkdirSync(binDir, { recursive: true });
+    mkdirSync(toolchainBin, { recursive: true });
+
+    const fakeElide = join(binDir, "elide");
+    writeFileSync(
+      fakeElide,
+      `#!/bin/sh
+if [ "$1" = "python" ]; then echo "3.13.0"; exit 0; fi
+if [ "$1" = "uv" ]; then echo "Python tooling is not installed" >&2; exit 1; fi
+exit 2
+`,
+    );
+    chmodSync(fakeElide, 0o755);
+
+    expect(findMissingPythonBuildKit(fakeElide)).toBe(
+      join(realpathSync(elideRoot), "lib", "llvm", "toolchain", "libexec", "tools", "cc"),
+    );
+
+    const ctx: AdapterContext = {
+      elide: { semver: "1.7.0", digest: "local" },
+      elidePath: fakeElide,
+      repoRoot: dir,
+      suitePath: dir,
+      include: [],
+      skipGlobs: [],
+      threads: 1,
+      settings: { manifest: manifestPath, nativeBuilds: true },
+      workspacePath: join(dir, "work"),
+    };
+    mkdirSync(ctx.workspacePath, { recursive: true });
+
+    await expect(async () => {
+      for await (const _ of pythonPackagesAdapter.run(ctx)) {
+        // should fail in preflight before yielding
+      }
+    }).toThrow(/Python build kit staged/);
+
+    // Once the kit's `cc` wrapper exists, preflight proceeds to `elide uv --version` and fails fast there.
+    const kitTools = join(elideRoot, "lib", "llvm", "toolchain", "libexec", "tools");
+    mkdirSync(kitTools, { recursive: true });
+    writeFileSync(join(kitTools, "cc"), "#!/bin/sh\nexit 0\n");
+    chmodSync(join(kitTools, "cc"), 0o755);
+    expect(findMissingPythonBuildKit(fakeElide)).toBeNull();
+
+    await expect(async () => {
+      for await (const _ of pythonPackagesAdapter.run(ctx)) {
+        // should fail in uv preflight
+      }
+    }).toThrow(/Elide uv preflight failed.*Python tooling is not installed/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -4,8 +4,9 @@
 ARG ELIDE_REF=ghcr.io/elide-dev/elide:nightly
 FROM ${ELIDE_REF} AS elide
 
-# node:25-trixie (Debian 13, glibc 2.41) — Elide's binary requires GLIBC >= 2.39.
-FROM node:25-trixie
+# node:25-trixie-slim (Debian 13, glibc 2.41) — Elide's binary requires GLIBC >= 2.39,
+# and `-slim` omits buildpack-deps so no host gcc/g++/make/python3 can leak onto PATH.
+FROM node:25-trixie-slim
 RUN npm install -g bun@1.4.0
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
@@ -26,12 +27,14 @@ RUN set -eu; \
     echo "${KIT_SHA256}  /tmp/elide-toolchain.tar.xz" | sha256sum -c -; \
     mkdir -p /tmp/elide-toolchain; \
     tar -xJf /tmp/elide-toolchain.tar.xz -C /tmp/elide-toolchain; \
-    KIT_DIR="$(find /tmp/elide-toolchain -mindepth 1 -maxdepth 1 -type d | head -n 1)"; \
+    CARGO_BIN="$(find /tmp/elide-toolchain -path '*/rust/bin/cargo' -type f | head -n 1)"; \
+    test -n "${CARGO_BIN}"; \
+    KIT_DIR="$(dirname "$(dirname "$(dirname "${CARGO_BIN}")")")"; \
     bun /tmp/stage-python-build-kit.ts stage "${KIT_DIR}" /opt/elide/lib/llvm/toolchain; \
     rm -rf /tmp/elide-toolchain /tmp/elide-toolchain.tar.xz; \
+    chmod -R a+rX /opt/elide/lib/llvm/toolchain; \
   fi; \
-  rm -f /tmp/stage-python-build-kit.ts; \
-  chmod -R a+rX /opt/elide
+  rm -f /tmp/stage-python-build-kit.ts
 
 ENV PATH=/opt/elide/bin:$PATH
 
