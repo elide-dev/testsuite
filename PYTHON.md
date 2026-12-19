@@ -60,10 +60,10 @@ Validates real-world third-party Python packages (`manifests/python-packages.tom
 Run locally against a staged Elide build with the Python build kit:
 
 ```bash
-bun run --cwd harness src/cli.ts run --suite python-packages --elide-path /path/to/elide --log
+bun run --cwd harness src/cli.ts run python-packages --elide-path /path/to/elide --log
 # Narrow to one tier or package:
-bun run --cwd harness src/cli.ts run --suite python-packages --include "tier1-pure-and-web/*" --elide-path /path/to/elide --log
-bun run --cwd harness src/cli.ts run --suite python-packages --filter numpy --elide-path /path/to/elide --log
+bun run --cwd harness src/cli.ts run python-packages --include "tier1-pure-and-web/*" --elide-path /path/to/elide --log
+bun run --cwd harness src/cli.ts run python-packages --filter numpy --elide-path /path/to/elide --log
 ```
 
 Notes:
