@@ -1,0 +1,145 @@
+{
+  "bySignature": [
+    {
+      "signature": "[install] error: Failed to build <str>",
+      "count": 10,
+      "exampleIds": [
+        "tier1-pure-and-web/flask",
+        "tier1-pure-and-web/papermill",
+        "tier1-pure-and-web/scrapbook",
+        "tier1-pure-and-web/alembic",
+        "tier1-pure-and-web/flask-restplus"
+      ],
+      "samples": [
+        "[install] error: Failed to build `markupsafe==3.0.4`",
+        "[install] error: Failed to build `tornado==6.6.2`",
+        "[install] error: Failed to build `pillow==13.0.0`",
+        "[install] error: Failed to build `pyyaml==6.0.5`"
+      ]
+    },
+    {
+      "signature": "[install] error: No solution found when resolving dependencies",
+      "count": 4,
+      "exampleIds": [
+        "tier4-heavy-ml-and-runtime/torch",
+        "tier4-heavy-ml-and-runtime/tensorflow",
+        "tier4-heavy-ml-and-runtime/ray",
+        "tier4-heavy-ml-and-runtime/verl"
+      ],
+      "samples": [
+        "[install] error: No solution found when resolving dependencies"
+      ]
+    },
+    {
+      "signature": "[install] exited <n>: ninja: build stopped: subcommand failed. | hint: <str> (v2.<n>) was included because <str> (v1.<n>) depends on <str> | hint: Build failure",
+      "count": 3,
+      "exampleIds": [
+        "tier3-scientific-ml/scipy",
+        "tier3-scientific-ml/scikit-learn",
+        "tier3-scientific-ml/ruptures"
+      ],
+      "samples": [
+        "[install] exited 1: ninja: build stopped: subcommand failed. | hint: `numpy` (v2.4.4) was included because `scipy` (v1.18.1) depends on `numpy` | hint: Build failures usually indicate a problem with the package or the build environment",
+        "[install] exited 1: ninja: build stopped: subcommand failed. | hint: `numpy` (v2.4.4) was included because `scikit-learn` (v1.7.0) depends on `numpy` | hint: Build failures usually indicate a problem with the package or the build environment",
+        "[install] exited 1: ninja: build stopped: subcommand failed. | hint: `numpy` (v2.4.4) was included because `ruptures` (v1.1.10) depends on `numpy` | hint: Build failures usually indicate a problem with the package or the build environment"
+      ]
+    },
+    {
+      "signature": "[install] exited <n>: ninja: build stopped: subcommand failed. | hint: <str> (v2.<n>) was included because <str> (v3.<n>) depends on <str> | hint: Build failure",
+      "count": 3,
+      "exampleIds": [
+        "tier2-core-native/pandas",
+        "tier3-scientific-ml/h5py",
+        "tier3-scientific-ml/xgboost"
+      ],
+      "samples": [
+        "[install] exited 1: ninja: build stopped: subcommand failed. | hint: `numpy` (v2.4.4) was included because `pandas` (v3.0.5) depends on `numpy` | hint: Build failures usually indicate a problem with the package or the build environment",
+        "[install] exited 1: ninja: build stopped: subcommand failed. | hint: `numpy` (v2.4.4) was included because `h5py` (v3.16.0) depends on `numpy` | hint: Build failures usually indicate a problem with the package or the build environment",
+        "[install] exited 1: ninja: build stopped: subcommand failed. | hint: `numpy` (v2.4.4) was included because `xgboost` (v3.4.1) depends on `numpy` | hint: Build failures usually indicate a problem with the package or the build environment"
+      ]
+    },
+    {
+      "signature": "[install] error: Failed to download and build <str>",
+      "count": 2,
+      "exampleIds": [
+        "tier3-scientific-ml/pyarrow",
+        "tier4-heavy-ml-and-runtime/vllm"
+      ],
+      "samples": [
+        "[install] error: Failed to download and build `pyarrow==24.0.0`",
+        "[install] error: Failed to download and build `vllm==0.1.3`"
+      ]
+    },
+    {
+      "signature": "[import] ImportError: no pq wrapper available. Attempts made: - couldn<str>c<str>psycopg_c<str>t import psycopg <str> implementation: No module named <str> - co",
+      "count": 1,
+      "exampleIds": [
+        "tier2-core-native/psycopg"
+      ],
+      "samples": [
+        "[import] ImportError: no pq wrapper available. Attempts made: - couldn't import psycopg 'c' implementation: No module named 'psycopg_c' - couldn't import psycopg 'binary' implementation: No module named 'psycopg_binary' - couldn't import psycopg 'python' implementation"
+      ]
+    },
+    {
+      "signature": "[import] ModuleNotFoundError: No module named <str>",
+      "count": 1,
+      "exampleIds": [
+        "tier1-pure-and-web/gunicorn"
+      ],
+      "samples": [
+        "[import] ModuleNotFoundError: No module named 'grp'"
+      ]
+    },
+    {
+      "signature": "[install] Error: command [<str>, <str>, <str>, <str>, <str>, <str>, <str>] returned non-zero exit status <n>",
+      "count": 1,
+      "exampleIds": [
+        "tier3-scientific-ml/polars"
+      ],
+      "samples": [
+        "[install] Error: command ['maturin', 'pep517', 'build-wheel', '-i', '/opt/elide/bin/elide', '--compatibility', 'off'] returned non-zero exit status 1"
+      ]
+    },
+    {
+      "signature": "[install] error: command <str> failed with exit code <n>",
+      "count": 1,
+      "exampleIds": [
+        "tier4-heavy-ml-and-runtime/keras"
+      ],
+      "samples": [
+        "[install] error: command '/tmp/elide-py-pkgs-cache-YpYrTo/builds-v0/.tmpeAWDZs/bin/cmake' failed with exit code 1"
+      ]
+    },
+    {
+      "signature": "[install] error: Command <str>/opt/elide/lib/llvm/toolchain/libexec/tools/cc<str>-DNDEBUG<str>-D_GNU_SOURCE=<n><str>-fPIC<str>-I.<str>-Iinternal<str>-I/opt/elid",
+      "count": 1,
+      "exampleIds": [
+        "tier2-core-native/mypy"
+      ],
+      "samples": [
+        "[install] error: Command '['/opt/elide/lib/llvm/toolchain/libexec/tools/cc', '-DNDEBUG', '-D_GNU_SOURCE=1', '-fPIC', '-I.', '-Iinternal', '-I/opt/elide/lib/resources/python/python-home/lib/graalpy25.6/include', '-I/opt/elide/lib/resources/python/python-home/include/pyth"
+      ]
+    },
+    {
+      "signature": "[install] exited <n>: [<n>/<n>] Compiling Cython source numpy/random/_generator.pyx | ninja: build stopped: subcommand failed. | hint: Build failures usually in",
+      "count": 1,
+      "exampleIds": [
+        "tier2-core-native/numpy"
+      ],
+      "samples": [
+        "[install] exited 1: [280/479] Compiling Cython source numpy/random/_generator.pyx | ninja: build stopped: subcommand failed. | hint: Build failures usually indicate a problem with the package or the build environment"
+      ]
+    },
+    {
+      "signature": "[install] exited <n>: ninja: build stopped: subcommand failed. | hint: <str> (v2.<n>) was included because <str> (v4.<n>) depends on <str> | hint: Build failure",
+      "count": 1,
+      "exampleIds": [
+        "tier3-scientific-ml/lightgbm"
+      ],
+      "samples": [
+        "[install] exited 1: ninja: build stopped: subcommand failed. | hint: `numpy` (v2.4.4) was included because `lightgbm` (v4.7.0) depends on `numpy` | hint: Build failures usually indicate a problem with the package or the build environment"
+      ]
+    }
+  ],
+  "byFeature": []
+}

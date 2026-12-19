@@ -1,0 +1,30 @@
+{
+  "meta": {
+    "workload": "python-packages",
+    "kind": "test",
+    "elide": {
+      "semver": "1.7.0+20261213.fba44fc",
+      "digest": "64ad0e826b579d36676ab74ad3e6b838e706e3be8a62a0b402b8c2236efcda8a"
+    },
+    "target": {
+      "name": "elide",
+      "version": "1.7.0+20261213.fba44fc",
+      "artifactDigest": "64ad0e826b579d36676ab74ad3e6b838e706e3be8a62a0b402b8c2236efcda8a",
+      "platform": "linux-x64"
+    },
+    "startedAt": "2026-12-19T23:00:03.896Z",
+    "finishedAt": "2026-12-19T23:09:46.694Z"
+  },
+  "counts": {
+    "pass": 16,
+    "fail": 29,
+    "skip": 0,
+    "error": 0,
+    "total": 45,
+    "excluded": 0
+  },
+  "excludedByReason": {},
+  "skippedByReason": {},
+  "regressions": [],
+  "newPasses": []
+}
