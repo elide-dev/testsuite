@@ -68,6 +68,7 @@ bun run --cwd harness src/cli.ts run --suite python-packages --filter numpy --el
 
 Notes:
 - Package versions are intentionally unpinned for now to track current PyPI compatibility; `ELIDE_PYTHON_NATIVE_BUILDS=1` expects Elide's bundled toolchain/build kit (and `SDKROOT` on macOS).
+- CI workflow: `.github/workflows/on.python-packages.yml` builds `docker/python-packages.Dockerfile` (Elide + Elide's bundled Python build kit only — no external apt compilers or headers), runs on a daily 09:00 UTC schedule and `workflow_dispatch`, and publishes `packages-matrix.md` to the job summary and artifacts.
 - Some packages depend on external system libraries/runtimes (`psycopg` → `libpq`, `h5py` → `hdf5`, `rpy2` → `R`) or are abandoned upstream (`flask-restplus` on modern Werkzeug).
 
 ## Future Python Suites
