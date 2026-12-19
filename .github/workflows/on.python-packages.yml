@@ -38,9 +38,6 @@ name: "Python Packages Matrix"
         required: false
         default: "sync/python-packages"
         type: string
-  schedule:
-    # Staggered 1 hour after the 08:00 UTC compliance workflow so runs do not contend on runners.
-    - cron: "0 9 * * *"
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -66,7 +63,7 @@ jobs:
       INCLUDE_GLOB: ${{ inputs.include || '' }}
       FILTER_PATTERN: ${{ inputs.filter || '' }}
       RATCHET: ${{ inputs.ratchet || false }}
-      APPLY_UPDATES: ${{ github.event_name == 'schedule' || inputs.apply_updates }}
+      APPLY_UPDATES: ${{ inputs.apply_updates || false }}
       UPDATE_BRANCH: ${{ inputs.update_branch || 'sync/python-packages' }}
       GH_TOKEN: ${{ github.token }}
     steps:
