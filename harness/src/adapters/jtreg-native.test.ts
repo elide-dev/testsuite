@@ -57,7 +57,9 @@ test("the compiler invocation carries what the makefile adds for each source", (
   expect(command("jni/exeCallerAccessTest.c", "linux").argv).toEqual(
     expect.arrayContaining(["-L/jdk/lib/server", "-ljvm"]),
   );
-  expect(command("jni/nullCaller/exeNullCallerTest.c", "linux").argv).toContain("-lc++");
+  // BUILD_JDK_JTREG_EXECUTABLES_LIBS_exeNullCallerTest := $(LIBCXX)
+  expect(command("jni/nullCaller/exeNullCallerTest.cpp", "linux").argv).toContain("-lstdc++");
+  expect(command("jni/nullCaller/exeNullCallerTest.cpp", "darwin").argv).toContain("-lc++");
   // Frameworks are macOS-only; the sources needing them are excluded elsewhere.
   expect(command("java/awt/libTestMainKeyWindow.m", "darwin").argv).toEqual(
     expect.arrayContaining(["-framework", "Cocoa"]),

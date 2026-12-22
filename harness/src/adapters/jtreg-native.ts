@@ -66,12 +66,16 @@ const EXTRA: Record<string, string[]> = {
   libTestMainKeyWindow: ["-framework", "Cocoa"],
   // BUILD_JDK_JTREG_LIBRARIES_LIBS_libTestDynamicStore := -framework Cocoa -framework SystemConfiguration
   libTestDynamicStore: ["-framework", "Cocoa", "-framework", "SystemConfiguration"],
-  // BUILD_JDK_JTREG_EXECUTABLES_LIBS_exeNullCallerTest := $(LIBCXX)
-  exeNullCallerTest: ["-lc++"],
   // BUILD_JDK_JTREG_LIBRARIES_CFLAGS_libFib := -g, never stripped
   libFib: ["-g"],
 };
+const DARWIN_EXTRA: Record<string, string[]> = {
+  // BUILD_JDK_JTREG_EXECUTABLES_LIBS_exeNullCallerTest := $(LIBCXX)
+  exeNullCallerTest: ["-lc++"],
+};
 const LINUX_EXTRA: Record<string, string[]> = {
+  // BUILD_JDK_JTREG_EXECUTABLES_LIBS_exeNullCallerTest := $(LIBCXX)
+  exeNullCallerTest: ["-lstdc++"],
   // BUILD_JDK_JTREG_LIBRARIES_LDFLAGS_libCreationTimeHelper := -ldl
   libCreationTimeHelper: ["-ldl"],
   // BUILD_JDK_JTREG_EXECUTABLES_LIBS_exelauncher := -ldl
@@ -143,7 +147,7 @@ export function compileCommand(options: {
     "-w",
     ...(PTHREAD.has(stem) ? ["-pthread"] : []),
     ...(EXTRA[stem] ?? []),
-    ...(target.os === "linux" ? (LINUX_EXTRA[stem] ?? []) : []),
+    ...(target.os === "darwin" ? (DARWIN_EXTRA[stem] ?? []) : (LINUX_EXTRA[stem] ?? [])),
   ];
   const lib = JDK_LIBS[stem];
   if (lib === "jvm") argv.push(`-L${join(javaHome, "lib", "server")}`, "-ljvm");
